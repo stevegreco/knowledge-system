@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "knowledge": {
+      "command": "uv",
+      "args": [
+        "run",
+        "knowledge-mcp"
+      ],
+      "env": {
+        "KNOWLEDGE_USER": "employee"
+      }
+    }
+  }
+}

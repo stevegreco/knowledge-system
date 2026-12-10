@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude usage</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400..700;1,400..700&family=Source+Sans+3:wght@300..900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main>
+      <header>
+        <nav><ds-link variant="standalone" href="/">Back to search</ds-link></nav>
+        <h1>Claude usage</h1>
+        <p class="muted">Tokens and cost of every call to Claude, evals included. Days and months are in UTC, like in the Claude Console.</p>
+      </header>
+      <div class="usage-controls">
+        <div id="month"></div>
+        <ds-button id="refresh" variant="secondary">Refresh</ds-button>
+      </div>
+      <div id="notice" aria-live="polite"></div>
+      <div id="report"></div>
+    </main>
+    <script type="module" src="/src/usage.js"></script>
+  </body>
+</html>

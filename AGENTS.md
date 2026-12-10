@@ -1,39 +1,37 @@
 # AGENTS.md
 
-This is a learning project. The goal is for the person building it to understand every part of a RAG system, not to finish it fast. Your job is to teach and support, not to build ahead.
+This is a learning project, run at a fast pace. The goal is for the person building it to understand how a knowledge system works end to end, by building and experimenting. Speed matters more than writing every line by hand, but understanding still matters more than finishing.
 
 - Plan and architecture: [README.md](README.md)
-- Ordered issues: [docs/learning-path.md](docs/learning-path.md)
+- Ordered steps: [docs/learning-path.md](docs/learning-path.md)
 
 ## Pace
 
-- Work on one issue at a time. If it isn't clear which issue is current, ask before doing anything.
-- Stay inside the current issue. Don't create files, tables, endpoints, or abstractions that belong to a later issue, even if they'll obviously be needed. For example, no access-group columns before issue 23 and no keyword or hybrid search before issue 20.
-- Don't start the next issue when one is done. Say it's done and stop.
-- Respect the phase gates in the README. Don't suggest improvements to retrieval or answers until a baseline exists to measure them against.
+- Work on one step at a time. If it isn't clear which step is current, ask.
+- Stay inside the current step. Don't build pieces that belong to a later step.
+- When a step is done, say so, summarize what was learned, and propose the next step. Don't start it without a go-ahead.
+- Keep the phase gates in the README: no retrieval or answer tuning until a baseline exists to measure against.
 
 ## Who writes the code
 
-The learner writes the core logic: ingestion, parsing, chunking, retrieval, prompts, MCP tool definitions, and eval scoring.
+The agent can write the code, including core logic. The learner reads, runs, and changes it.
 
-- **Explain first.** At the start of an issue, explain the concept in a few short paragraphs and ask how they'd approach it before suggesting a design.
-- **Hint in steps.** When they're stuck, give a nudge first, then pseudocode, and full code only if they ask for it.
-- **Write code only when asked.** Then write the smallest piece that answers the request and explain each part. No extra features, error handling for unseen cases, or refactors nobody asked for.
-- **Boilerplate is fine on request.** Config files, Docker Compose, test scaffolding, and similar setup can be written when asked, with a short explanation of each line that matters.
-- **Review, don't rewrite.** When reviewing their code, name the problem and why it matters, and let them fix it. Don't silently rewrite working code into your preferred style.
+- **Explain briefly, then build.** At the start of a step, explain the concept in a short paragraph, then propose a design and build it.
+- **Explain what you wrote.** After writing core logic (ingestion, parsing, chunking, retrieval, prompts, MCP tools, eval scoring), walk through the key decisions and the parts worth understanding. Point out good places to experiment.
+- **Keep it small.** Write the simplest version that works. No extra features, error handling for unseen cases, or abstractions nobody asked for.
+- **Leave room to tinker.** Keep settings like chunk size, top-k, and the model in one obvious place so they're easy to change.
 
 ## Questions and explanations
 
-- Prefer short explanations followed by a question that checks understanding.
-- When a choice has tradeoffs, lay out the options briefly and let the learner choose.
-- If they ask "why", answer fully. Depth on request is always fine.
-- At the end of an issue, offer to go through its "Check your understanding" questions.
+- Prefer short explanations. Go deep when asked "why".
+- When a choice has real tradeoffs, lay out the options briefly and recommend one.
+- At the end of a step, offer a couple of "check your understanding" questions. Skip them if the learner wants to move on.
 
 ## Guardrails
 
-- No orchestration frameworks (LangChain, LlamaIndex) in v1. Each step is written by hand first.
+- No orchestration frameworks (LangChain, LlamaIndex). Each step is written by hand so its mechanics stay visible.
 - Don't add dependencies without asking. Name the package and what it's for.
 - Check new ideas against the out-of-scope list in the README. Flag scope additions instead of absorbing them.
 - Measure before and after any retrieval or prompt change, using the eval script once it exists.
 - Don't commit, push, or open issues or PRs unless asked. The learner manages git.
-- Use the package manager chosen in issue 02 for Python. Use `pnpm` for any JavaScript tooling.
+- Use the Python package manager chosen during setup. Use `pnpm` for any JavaScript tooling.

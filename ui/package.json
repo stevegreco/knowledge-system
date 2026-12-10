@@ -1,0 +1,17 @@
+{
+  "name": "knowledge-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@taproot-ds/tokens": "^0.3.0",
+    "@taproot-ds/web-components": "^0.3.0"
+  },
+  "devDependencies": {
+    "@taproot-ds/spec": "^0.4.0",
+    "vite": "^8.4.2"
+  }
+}

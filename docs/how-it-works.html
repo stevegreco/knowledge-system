@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How AI Finds Answers</title>
+<meta name="claude:search" content="A beginner's explainer of how an AI assistant finds answers in a company's documents, also known as RAG or retrieval. It follows documents as they become small index cards on a map of meaning, then lets you pick a question and see which cards come back. Built with the Taproot design system in warm neutrals and rust, around the idea of library index cards, with a glossary.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400..700&family=Source+Sans+3:wght@300..900&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/base.css">
+<script type="module" src="https://cdn.jsdelivr.net/npm/@taproot-ds/web-components@0.3.0/src/index.js"></script>
+<style>
+/* VOICE everyday: a patient explanation for someone new to this
+   IDEA a library's index cards, built with the Taproot design system
+   PICTURE the whole route: documents go into the card library, questions pull cards out
+   COLOUR Taproot semantic tokens only; brand marks the question and whatever it finds
+   TYPE Taproot recipes (Lora headings, Source Sans 3 text), from its base stylesheet
+   LAYOUT title over a two-lane route with the library between; on a phone, one column */
+:root{--surface:var(--ds-semantic-color-background-surface);--sunken:var(--ds-semantic-color-background-sunken);--ink:var(--ds-semantic-color-foreground-default);--soft:var(--ds-semantic-color-foreground-muted);--line:var(--ds-semantic-color-border-subtle);--mark:var(--ds-semantic-color-border-strong);--brand:var(--ds-semantic-color-foreground-brand-default);--brand-soft:var(--ds-semantic-color-background-brand-muted);--edge:var(--ds-semantic-border-width) solid var(--line);--r:var(--ds-semantic-radius-surface);--s1:var(--ds-primitives-space-1);--s2:var(--ds-primitives-space-2);--s3:var(--ds-primitives-space-3);--s4:var(--ds-primitives-space-4);--s6:var(--ds-primitives-space-6);--s8:var(--ds-primitives-space-8);--s12:var(--ds-primitives-space-12)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;overflow-x:clip}
+h1,h2,h3{margin:0;text-wrap:balance}
+p{margin:var(--s3) 0 0;max-width:66ch}
+.band{padding:var(--s12) max(5vw,var(--s4))}
+.in{max-width:1120px;margin:auto}
+.hero{background:var(--brand-soft)}
+.tint{background:var(--sunken)}
+.note,.steps span{font-family:var(--ds-semantic-typography-body-sm-font-family);font-size:var(--ds-semantic-typography-body-sm-font-size);font-weight:var(--ds-semantic-typography-body-sm-font-weight);line-height:var(--ds-semantic-typography-body-sm-line-height);letter-spacing:var(--ds-semantic-typography-body-sm-letter-spacing);}
+.note{color:var(--soft)}
+.steps b,.links,dt,th,td:first-child{font-family:var(--ds-semantic-typography-title-font-family);font-size:var(--ds-semantic-typography-title-font-size);font-weight:var(--ds-semantic-typography-title-font-weight);line-height:var(--ds-semantic-typography-title-line-height);letter-spacing:var(--ds-semantic-typography-title-letter-spacing);}
+.lane{margin-top:var(--s8)}
+.steps{list-style:none;margin:var(--s3) 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s8)}
+.steps li{position:relative;background:var(--surface);border:var(--edge);border-radius:var(--r);padding:var(--s4)}
+.steps svg{display:block;width:100%;height:84px;margin-bottom:var(--s3)}
+.steps b,.steps span{display:block}
+.steps li+li::before{content:"";position:absolute;left:-23px;top:50%;width:9px;height:9px;border:solid var(--brand);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s8);text-align:center}
+.links span{padding:var(--s2) 0}
+.slim{display:none}
+.store{display:flex;align-items:center;gap:var(--s6);background:var(--surface);border:var(--ds-primitives-border-thick) solid var(--brand);border-radius:var(--r);padding:var(--s4) var(--s6)}
+.store svg{width:150px;height:66px;flex:none}
+.store p{margin-top:var(--s1)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s12);align-items:start;margin-top:var(--s8)}
+.stack3{list-style:none;margin:var(--s3) 0 0;padding:0;display:grid;gap:var(--s3)}
+.meta{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2)}
+dl{margin:var(--s3) 0 0;display:grid;gap:var(--s3)}
+dd{margin:var(--s1) 0 0}
+ds-radio-group{display:block;margin-top:var(--s6)}
+.try{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--s6);margin-top:var(--s6)}
+.fig{position:relative;min-height:460px;background:var(--surface);border:var(--edge);border-radius:var(--r);margin:0}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font-family:var(--ds-semantic-typography-label-md-font-family);font-size:var(--ds-semantic-typography-label-md-font-size);font-weight:var(--ds-semantic-typography-label-md-font-weight);line-height:var(--ds-semantic-typography-label-md-line-height);letter-spacing:var(--ds-semantic-typography-label-md-letter-spacing); fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.fig .q{fill:var(--brand)}
+#me{transition:transform var(--ds-primitives-duration-slow) ease}
+.answer{background:var(--brand-soft);border:var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-brand-muted);border-radius:var(--r);padding:var(--s4) var(--s6);margin-top:var(--s3)}
+.answer p{margin-top:var(--s1)}
+.bars{display:grid;gap:var(--s6);margin-top:var(--s6)}
+.bar i{display:block;height:32px;min-width:4px;border-radius:var(--ds-semantic-radius-compact);background:var(--mark);margin-top:var(--s2)}
+.bar.hot i{background:var(--brand)}
+.bar div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s1) var(--s4)}
+.bar b{white-space:nowrap}
+.qa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s8) var(--s12);margin-top:var(--s8)}
+.qa p{margin-top:var(--s2)}
+table{width:100%;border-collapse:collapse;margin-top:var(--s6)}
+th,td{text-align:left;vertical-align:top;padding:var(--s3) var(--s4) var(--s3) 0;border-bottom:var(--edge)}
+td:first-child{width:13em}
+@media(max-width:860px){.steps,.links{gap:var(--s6)}.steps li{padding:var(--s3)}.steps li+li::before{left:-18px}.try{grid-template-columns:minmax(0,1fr)}.fig{min-height:420px}}
+@media(max-width:640px){
+.steps{grid-template-columns:minmax(0,1fr)}
+.steps li{display:grid;grid-template-columns:92px minmax(0,1fr);column-gap:var(--s4);align-items:center}
+.steps svg{height:64px;margin:0;grid-row:1/3}
+.steps b{align-self:end}.steps span{align-self:start}
+.steps li+li::before{left:50%;top:-20px;transform:rotate(135deg)}
+.links{display:block;text-align:left}.links span:empty{display:none}.links span{display:block}
+.wide{display:none}.slim{display:block}.store{padding:var(--s4);gap:var(--s4)}.store svg{width:84px}
+.two,.qa{grid-template-columns:minmax(0,1fr)}.two{gap:var(--s8)}
+table,tbody,tr,td{display:block}thead{display:none}td,td:first-child{border:0;padding:0;width:auto}tr{padding:var(--s3) 0;border-bottom:var(--edge)}
+}
+@media(prefers-reduced-motion:reduce){#me{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="c"><rect width="44" height="30" rx="2" fill="var(--surface)" stroke="var(--mark)" stroke-width="1.5"/><path d="M8 0V30" stroke="var(--brand)" stroke-width="1.5"/><path d="M13 9H38M13 16H38M13 23H30" stroke="var(--line)" stroke-width="2"/></g>
+<g id="d"><path d="M0 0H36L48 12V64H0Z" fill="var(--surface)" stroke="var(--mark)" stroke-width="1.5"/><path d="M36 0V12H48" fill="none" stroke="var(--mark)" stroke-width="1.5"/><path d="M8 20H40M8 28H40M8 36H32M8 46H40M8 54H36" stroke="var(--line)" stroke-width="2.5"/></g>
+<g id="m"><rect width="104" height="68" rx="3" fill="var(--sunken)"/><path d="M0 34H104M52 0V68" stroke="var(--line)"/><g fill="var(--mark)"><circle cx="18" cy="16" r="4"/><circle cx="31" cy="23" r="4"/><circle cx="80" cy="15" r="4"/><circle cx="90" cy="27" r="4"/><circle cx="24" cy="54" r="4"/><circle cx="72" cy="53" r="4"/></g></g>
+</defs></svg>
+
+<header class="band hero"><div class="in">
+<h1>How an AI finds answers in your company's documents</h1>
+<p>An AI assistant hasn't read your company's documents. So we turn them into a library it can search, and hand it only the few passages that match each question.</p>
+
+<section class="lane"><h2>Getting ready: done ahead of time</h2>
+<ol class="steps">
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><use href="#d" x="18" y="8"/><use href="#d" x="36" y="8"/><use href="#d" x="54" y="8"/></svg><b>Collect documents</b><span>Policies, guides, web pages and PDFs.</span></li>
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><use href="#c" x="12" y="6"/><use href="#c" x="64" y="6"/><use href="#c" x="12" y="44"/><use href="#c" x="64" y="44"/></svg><b>Cut into cards</b><span>Each card holds a few paragraphs.</span></li>
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><use href="#m" x="8" y="6"/></svg><b>Place by meaning</b><span>Similar topics land near each other.</span></li>
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><use href="#c" x="38" y="4"/><path d="M60 38V48M54 43l6 6 6-6" fill="none" stroke="var(--brand)" stroke-width="3"/><path d="M22 52H98V76H22Z" fill="var(--mark)"/><path d="M50 64H70" stroke="var(--surface)" stroke-width="4"/></svg><b>Save</b><span>Store the words, position and source.</span></li>
+</ol></section>
+
+<div class="links"><span></span><span></span><span></span><span>&darr; cards go in</span></div>
+<div class="store"><svg viewBox="0 0 150 66" aria-hidden="true"><path d="M0 0H150V66H0Z" fill="var(--brand)"/><path d="M6 6H48V30H6ZM54 6H96V30H54ZM102 6H144V30H102ZM6 36H48V60H6ZM54 36H96V60H54ZM102 36H144V60H102Z" fill="var(--surface)"/><path d="M20 18H34M68 18H82M116 18H130M20 48H34M68 48H82M116 48H130" stroke="var(--brand)" stroke-width="4"/></svg><div><h3>The card library</h3><p>A database of every card. The original documents stay where they are.</p></div></div>
+<div class="links wide"><span></span><span>&uarr; search</span><span>&darr; best cards</span><span></span></div>
+<div class="links slim"><span>&uarr;&darr; questions search here, best cards come back</span></div>
+
+<section><h2>Answering: done for every question</h2>
+<ol class="steps">
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><path d="M14 8H106V56H50L34 72V56H14Z" fill="var(--brand)"/><path d="M28 24H92M28 38H74" stroke="var(--surface)" stroke-width="5"/></svg><b>You ask</b><span>In your own everyday words.</span></li>
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><use href="#m" x="8" y="6"/><circle cx="38" cy="38" r="8" fill="var(--brand)"/></svg><b>Place the question</b><span>On the same map as the cards.</span></li>
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><use href="#c" x="20" y="8"/><use href="#c" x="38" y="24"/><use href="#c" x="56" y="40"/></svg><b>Pull nearby cards</b><span>Usually about five.</span></li>
+<li><svg viewBox="0 0 120 80" aria-hidden="true"><path d="M14 8H106V58H86V72L70 58H14Z" fill="var(--mark)"/><path d="M28 22H92M28 34H80" stroke="var(--surface)" stroke-width="5"/><path d="M28 47H56" stroke="var(--brand)" stroke-width="5"/></svg><b>AI writes the answer</b><span>From those cards, with a link to the source.</span></li>
+</ol></section>
+</div></header>
+
+<section class="band"><div class="in">
+<h2>First, documents become small cards</h2>
+<p>A handbook page can cover hotels, meals and flights all at once. If you only asked about hotels, the rest is clutter. Cutting the page at its headings means a search can return just the part you need.</p>
+<div class="two">
+<div><h3>One expenses page becomes three cards</h3>
+<ul class="stack3">
+<li><ds-card label="Hotels" heading-level="4">Up to $300 a night, including tax.<div class="meta"><ds-badge>From: Expenses page</ds-badge></div></ds-card></li>
+<li><ds-card label="Meals while traveling" heading-level="4">Up to $120 a day.<div class="meta"><ds-badge>From: Expenses page</ds-badge></div></ds-card></li>
+<li><ds-card label="International flights" heading-level="4">Book at least 21 days ahead.<div class="meta"><ds-badge>From: Expenses page</ds-badge></div></ds-card></li>
+</ul></div>
+<div><h3>What gets saved for each card</h3>
+<dl>
+<div><dt>The words</dt><dd>The AI reads these later.</dd></div>
+<div><dt>A position on the map</dt><dd>A list of numbers that stands for the meaning, such as 0.02, -0.11, 0.07 and so on. A small program called an embedding model works it out. It can't chat or write. It only turns text into numbers.</dd></div>
+<div><dt>Where it came from</dt><dd>The document and section, so you can check the answer yourself.</dd></div>
+</dl>
+<p>The numbers help find the card. The AI never reads them.</p></div>
+</div></div></section>
+
+<section class="band tint"><div class="in">
+<h2>Then your question finds its nearest cards</h2>
+<p>The large dot shows where your question lands, and the three closest cards come back. Notice that a question doesn't need to use the same words as the card.</p>
+<ds-radio-group id="ask" label="Pick a question" name="question" value="0">
+<option value="0">Can I ease back in part-time after having a baby?</option>
+<option value="1">How much can I spend on a room for a work trip?</option>
+<option value="2">Do I get paid for recommending a friend for a job?</option>
+<option value="3">What does GitLab Premium cost per month?</option>
+</ds-radio-group>
+<div class="try">
+<figure class="fig"><svg id="map" role="img" aria-label="Map of nine cards. The chosen question is joined by lines to its three closest cards."></svg></figure>
+<div aria-live="polite"><h3>Cards handed to the AI, closest first</h3><ul class="stack3" id="found"></ul><div class="answer"><h3>The AI's answer</h3><p id="reply"></p></div></div>
+</div>
+<p class="note">This is a hand-drawn map with prewritten answers. A real one is worked out by the embedding model and uses hundreds of numbers per card instead of two. The facts are shortened from GitLab's public handbook.</p>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>Why not let the AI read everything?</h2>
+<p>AI services charge by the amount of text they read, counted in tokens. A token is about three-quarters of a word. When an AI opens files one by one, it also carries everything it has already opened into each next step, so the total climbs fast.</p>
+<div class="bars">
+<div class="bar hot"><div><span>AI browses a file list and opens three long documents</span><b>about 155,000 tokens</b></div><i style="width:100%"></i></div>
+<div class="bar"><div><span>AI gets five matching cards</span><b>about 2,500 tokens</b></div><i style="width:1.6%"></i></div>
+</div>
+<p class="note">Rough estimates for one question over about 500 handbook pages. They haven't been measured in a running system. Reusing saved text, called caching, can lower the cost of the first approach.</p>
+</div></section>
+
+<section class="band tint"><div class="in">
+<h2>Things people often wonder</h2>
+<div class="qa">
+<div><h3>Is the AI doing the searching?</h3><p>The AI decides what to search for. Ordinary database software does the search and passes back the cards. The AI then reads them and writes the answer.</p></div>
+<div><h3>Does this replace our documents?</h3><p>No. People keep editing the originals. The library is a copy made for searching, and you can rebuild it at any time.</p></div>
+<div><h3>What happens when a document changes?</h3><p>The system spots the change, throws out that document's old cards and makes new ones. Until that runs, answers can be out of date.</p></div>
+<div><h3>Can it still be wrong?</h3><p>Yes. The search can miss the right card, the document can be wrong, or the AI can misread it. That's why answers should link to their source.</p></div>
+<div><h3>What if the answer isn't in there?</h3><p>The search still returns the closest cards, even if none are a good match. The AI has to be told to say "I couldn't find that" instead of guessing.</p></div>
+<div><h3>Can people see things they shouldn't?</h3><p>They could, if nobody plans for it. Each card needs to carry the access rules of its document, and the search must skip cards you aren't allowed to see.</p></div>
+</div></div></section>
+
+<section class="band"><div class="in">
+<h2>The technical names, if you hear them</h2>
+<table><thead><tr><th>Term</th><th>What it means here</th></tr></thead><tbody>
+<tr><td>Chunk</td><td>One card: a small piece of a document.</td></tr>
+<tr><td>Embedding, or vector</td><td>The list of numbers that gives a card its position on the map.</td></tr>
+<tr><td>Vector database</td><td>The card library. It stores the cards and can find the ones closest to a question.</td></tr>
+<tr><td>Retrieval</td><td>Pulling the matching cards out of the library.</td></tr>
+<tr><td>RAG</td><td>Retrieval-augmented generation. It's the whole process on this page: find the cards first, then have the AI write from them.</td></tr>
+<tr><td>LLM</td><td>Large language model. The AI that reads and writes, such as Claude.</td></tr>
+<tr><td>MCP server</td><td>The service desk. It gives AI assistants a standard way to ask the library for cards.</td></tr>
+</tbody></table>
+</div></section>
+
+<script>
+{
+const cards=[
+{n:'Hotel limit',x:14,y:60,t:'Up to $300 a night, including tax.',s:'Expenses'},
+{n:'Meal budget',x:16,y:86,t:'Up to $120 a day while traveling.',s:'Expenses'},
+{n:'Flight booking',x:52,y:86,t:'Book international flights at least 21 days ahead.',s:'Expenses'},
+{n:'Parental leave',x:20,y:14,t:'16 weeks of paid leave.',s:'Leave types'},
+{n:'Phased return',x:46,y:26,t:'After parental leave, you can come back at 50% capacity. Arrange it with your manager.',s:'Leave types'},
+{n:'Time off',x:18,y:38,t:'No set limit, but more than 25 days in a row needs special permission.',s:'Time off types'},
+{n:'Referral bonus',x:80,y:20,t:'$1,500 base bonus, offered once the new hire has been employed for 3 months.',s:'Incentives'},
+{n:'401(k) match',x:82,y:41,t:'US staff: 50% of contributions on the first 6% of earnings, up to $1,500 a year.',s:'US benefits'},
+{n:'Share discount',x:64,y:50,t:'15% off through the employee stock purchase plan.',s:'Stock options'}];
+const asks=[
+{x:38,y:20,dx:44,a:'Yes. You can return at 50% capacity if you arrange it with your manager. Source: Leave types.'},
+{x:32,y:70,below:1,a:'Up to $300 a night, including tax. Source: Expenses.'},
+{x:72,y:30,below:1,a:'Yes. The base bonus is $1,500, offered once your friend has been employed for 3 months. Source: Incentives.'},
+{x:60,y:66,a:"I couldn't find that. The closest cards cover share discounts, flights and retirement savings, and none of them mention product prices."}];
+const $=id=>document.getElementById(id),svg=$('map');
+let cur=0;
+const nearest=q=>cards.map(c=>({...c,d:Math.hypot(c.x-q.x,c.y-q.y)})).sort((a,b)=>a.d-b.d).slice(0,3);
+const draw=()=>{
+  const W=svg.clientWidth,H=svg.clientHeight,q=asks[cur],near=nearest(q),px=v=>v/100*W,py=v=>v/100*H;
+  if(!W)return;
+  const hit=new Set(near.map(c=>c.n));
+  const grid=[25,50,75].map(v=>`<path d="M${px(v)} 0V${H}M0 ${py(v)}H${W}" stroke="var(--line)"/>`).join('');
+  const lines=near.map(c=>`<line x1="${px(q.x)}" y1="${py(q.y)}" x2="${px(c.x)}" y2="${py(c.y)}" stroke="var(--brand)" stroke-width="3"/>`).join('');
+  const dots=cards.map(c=>`<circle cx="${px(c.x)}" cy="${py(c.y)}" r="8" fill="var(--mark)" ${hit.has(c.n)?'stroke="var(--brand)" stroke-width="4"':''}/><text x="${px(c.x)}" y="${py(c.y)+26}">${c.n}</text>`).join('');
+  const old=svg.querySelector('#me')?.style.transform;
+  const to=`translate(${px(q.x)}px,${py(q.y)}px)`;
+  svg.innerHTML=grid+lines+dots+`<g id="me" style="transform:${old||to}"><circle r="11" fill="var(--brand)"/><text class="q" x="${q.dx||0}" y="${q.below?28:-18}">Your question</text></g>`;
+  const me=svg.querySelector('#me');
+  me.getBoundingClientRect();
+  me.style.transform=to;
+};
+const show=i=>{
+  cur=i;
+  $('found').innerHTML=nearest(asks[i]).map((c,j)=>`<li><ds-card label="${c.n}" heading-level="4">${c.t}<div class="meta">${j?'':'<ds-badge variant="accent">Closest match</ds-badge>'}<ds-badge>From: ${c.s}</ds-badge></div></ds-card></li>`).join('');
+  $('reply').textContent=asks[i].a;
+  draw();
+};
+$('ask').addEventListener('change',()=>show(Number($('ask').value)));
+show(0);
+const ro=new ResizeObserver(draw);
+ro.observe(svg);
+}
+</script>
+</body>
+</html>

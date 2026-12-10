@@ -1,0 +1,307 @@
+/* Page layout only. Components and base text come from Taproot. */
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: var(--ds-primitives-space-8) var(--ds-primitives-space-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-primitives-space-8);
+}
+
+h1,
+h2,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+.muted,
+.legend,
+#tooltip {
+  color: var(--ds-semantic-color-foreground-muted);
+  font-size: var(--ds-semantic-typography-body-sm-font-size);
+  line-height: var(--ds-semantic-typography-body-sm-line-height);
+}
+
+#search,
+section,
+#results {
+  display: grid;
+  gap: var(--ds-primitives-space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.question {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--ds-primitives-space-3);
+  align-items: end;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--ds-primitives-space-4);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-primitives-space-8);
+}
+
+.map {
+  position: sticky;
+  top: var(--ds-primitives-space-6);
+  align-self: start;
+}
+
+@media (max-width: 56rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .map {
+    position: static;
+  }
+}
+
+@media (max-width: 40rem) {
+  .question {
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+  }
+
+  .question ds-text-field {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+}
+
+/* Corpus totals */
+#corpus-body {
+  display: grid;
+  gap: var(--ds-primitives-space-3);
+  max-width: 44rem;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-primitives-space-4) var(--ds-primitives-space-8);
+  margin: 0;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: var(--ds-semantic-typography-heading-md-font-size);
+  line-height: var(--ds-semantic-typography-heading-md-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Answer */
+section[hidden] {
+  display: none;
+}
+
+#answer-body {
+  display: grid;
+  gap: var(--ds-primitives-space-3);
+  max-width: 44rem;
+}
+
+.answer-text {
+  white-space: pre-line;
+}
+
+#results li {
+  scroll-margin-top: var(--ds-primitives-space-6);
+  border-radius: var(--ds-semantic-radius-surface);
+}
+
+/* The chunk a citation points to */
+#results li:target {
+  outline: 2px solid var(--ds-semantic-color-border-brand-muted);
+  outline-offset: 2px;
+}
+
+/* Result cards */
+.path {
+  overflow-wrap: anywhere;
+}
+
+.excerpt {
+  margin-top: var(--ds-primitives-space-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.excerpt.short {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-primitives-space-2);
+  margin-top: var(--ds-primitives-space-2);
+}
+
+/* Map */
+.plot {
+  position: relative;
+  border: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
+  border-radius: var(--ds-semantic-radius-surface);
+  background: var(--ds-semantic-color-background-surface);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+#tooltip {
+  position: absolute;
+  max-width: 16rem;
+  padding: var(--ds-primitives-space-2) var(--ds-primitives-space-3);
+  border: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-default);
+  border-radius: var(--ds-semantic-radius-compact);
+  background: var(--ds-semantic-color-background-surface);
+  color: var(--ds-semantic-color-foreground-default);
+  box-shadow: var(--ds-semantic-elevation-md);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-primitives-space-2) var(--ds-primitives-space-5);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-primitives-space-2);
+}
+
+.key {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ds-semantic-radius-pill);
+}
+
+.question-key {
+  border-radius: 0;
+  rotate: 45deg;
+  background: var(--ds-semantic-color-foreground-default);
+}
+
+.hit-key {
+  background: var(--ds-semantic-color-background-action-primary-default);
+}
+
+.missed-key {
+  border: 2px solid var(--ds-semantic-color-foreground-status-danger-default);
+}
+
+.chunk-key {
+  width: 5px;
+  height: 5px;
+  background: var(--ds-semantic-color-border-strong);
+}
+
+/* Cost of one question */
+#cost {
+  max-width: 44rem;
+}
+
+#cost:empty {
+  display: none;
+}
+
+#cost .table-scroll {
+  margin-top: var(--ds-primitives-space-3);
+}
+
+/* Usage page */
+header nav {
+  margin-bottom: var(--ds-primitives-space-3);
+}
+
+.usage-controls {
+  display: flex;
+  align-items: end;
+  gap: var(--ds-primitives-space-3);
+}
+
+#month {
+  width: 14rem;
+}
+
+#notice:empty {
+  display: none;
+}
+
+#report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-primitives-space-8);
+}
+
+meter {
+  width: 100%;
+  max-width: 44rem;
+  height: var(--ds-primitives-space-4);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
+  border-radius: var(--ds-semantic-radius-surface);
+  background: var(--ds-semantic-color-background-surface);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ds-semantic-typography-body-sm-font-size);
+  line-height: var(--ds-semantic-typography-body-sm-line-height);
+}
+
+th,
+td {
+  padding: var(--ds-primitives-space-2) var(--ds-primitives-space-4);
+  text-align: start;
+  white-space: nowrap;
+}
+
+tbody th {
+  font-weight: inherit;
+}
+
+tbody tr {
+  border-top: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
+}
+
+.number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}

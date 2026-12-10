@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "knowledge": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${workspaceFolder}",
+        "knowledge-mcp"
+      ],
+      "env": {
+        "KNOWLEDGE_USER": "employee"
+      }
+    }
+  }
+}

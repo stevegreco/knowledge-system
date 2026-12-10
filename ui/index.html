@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vector search lab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400..700;1,400..700&family=Source+Sans+3:wght@300..900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Vector search lab</h1>
+        <p class="muted">Find the handbook passages that best match a question, by meaning or by keyword, and have Claude answer from them.</p>
+        <ds-link variant="standalone" href="/usage.html">Claude usage and cost</ds-link>
+      </header>
+
+      <section id="corpus" aria-labelledby="corpus-title">
+        <h2 id="corpus-title">What's in the corpus</h2>
+        <div id="corpus-body" aria-live="polite"><p class="muted">Counting documents…</p></div>
+      </section>
+
+      <form id="search">
+        <div class="question">
+          <ds-text-field label="Question" name="question" type="search" value="Is there a cap on vacation days?" required></ds-text-field>
+          <ds-button type="submit" variant="primary">Search</ds-button>
+          <ds-button id="ask" variant="secondary">Answer with Claude</ds-button>
+        </div>
+        <div class="settings">
+          <ds-select label="Ask as" name="user" value="employee">
+            <option value="employee">Employee</option>
+            <option value="people-partner">People partner</option>
+            <option value="executive">Executive</option>
+          </ds-select>
+          <ds-select label="Results" name="k" value="10">
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="20">20</option>
+          </ds-select>
+          <ds-select label="Search by" name="mode" value="rerank">
+            <option value="vector">Meaning (vectors)</option>
+            <option value="keyword">Keywords</option>
+            <option value="hybrid">Both (hybrid)</option>
+            <option value="rewrite">Both, reworded</option>
+            <option value="rerank">Both, reworded, reranked</option>
+          </ds-select>
+          <ds-select label="Distance metric" name="metric" value="cosine" disabled>
+            <option value="cosine">Cosine</option>
+            <option value="l2">L2 (straight line)</option>
+            <option value="inner_product">Inner product (negative)</option>
+          </ds-select>
+          <ds-select label="Vector search method" name="method" value="exact" disabled>
+            <option value="exact">Exact: check every chunk</option>
+            <option value="hnsw">HNSW: walk the graph</option>
+          </ds-select>
+          <ds-select label="HNSW effort (ef_search)" name="ef_search" value="40" disabled>
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="40">40</option>
+            <option value="100">100</option>
+            <option value="200">200</option>
+          </ds-select>
+        </div>
+      </form>
+
+      <section id="answer" aria-labelledby="answer-title" hidden>
+        <h2 id="answer-title">Answer</h2>
+        <div id="answer-body" aria-live="polite"></div>
+      </section>
+
+      <div id="cost"></div>
+
+      <div class="columns">
+        <section aria-labelledby="results-title">
+          <h2 id="results-title">Top chunks</h2>
+          <p id="status" class="muted" role="status">Run a search to see results.</p>
+          <div id="notice"></div>
+          <ol id="results"></ol>
+        </section>
+
+        <section class="map" aria-labelledby="map-title">
+          <h2 id="map-title">Where the question lands</h2>
+          <p id="map-note" class="muted">Loading the map…</p>
+          <div class="plot">
+            <canvas id="map" role="img" aria-label="Map of every chunk, with the question and its results marked. The results list has the same information."></canvas>
+            <div id="tooltip" hidden></div>
+          </div>
+          <ul class="legend">
+            <li><span class="key question-key"></span>Question</li>
+            <li><span class="key hit-key"></span>Result</li>
+            <li><span class="key missed-key"></span>Missed by HNSW</li>
+            <li><span class="key chunk-key"></span>Other chunk</li>
+          </ul>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

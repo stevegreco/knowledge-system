@@ -1,0 +1,37 @@
+[project]
+name = "knowledge-system"
+version = "0.1.0"
+description = "A small RAG knowledge base over the GitLab handbook, built by hand to learn how it works."
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=2.19.0",
+    "fastapi>=0.166.0",
+    "mcp>=2.3.0",
+    "numpy>=2.4.6",
+    "pdfplumber>=0.11.11",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.10",
+    "sentence-transformers>=6.3.0",
+    "trafilatura>=2.4.0",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+ingest = "knowledge.ingest:main"
+ask = "knowledge.ask:main"
+knowledge-mcp = "knowledge.mcp_server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/knowledge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
