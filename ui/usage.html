@@ -1,8 +1,13 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Apply the saved theme before the first paint (see src/theme.js).
+      const theme = localStorage.getItem('theme')
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+    </script>
     <title>Claude usage</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,6 +27,7 @@
         <div class="usage-controls">
           <div id="month"></div>
           <ds-button id="refresh" variant="secondary">Refresh</ds-button>
+          <div id="theme"></div>
         </div>
       </header>
       <div id="notice" aria-live="polite"></div>

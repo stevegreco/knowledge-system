@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>From question to answer</title>
+<meta name="claude:search" content="A plain-language walk through the six steps a knowledge base takes to answer one real question: rewording it, searching by meaning, searching by words, merging and reranking the results, and writing a cited answer. Each step shows what it actually returned, with a ranking chart for the rerank and the time and cost of every step. An explainer of a retrieval (RAG) pipeline, like a step-by-step case study.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400..700&family=Source+Sans+3:wght@300..900&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/base.css">
+<style>
+/* VOICE everyday: a patient case study for people who don't build software
+   IDEA a lab notebook following one real question through the machine, step by step
+   PICTURE a six-station strip that narrows from 23,000 passages to one answer; each station opens its own exhibit below
+   COLOUR Taproot semantic tokens only; brand marks the passage that actually answers the question
+   TYPE Taproot recipes (Lora headings, Source Sans 3 text) from its base stylesheet
+   LAYOUT question and strip across the top; each step a band with text beside its exhibit; phones stack */
+:root{--surface:var(--ds-semantic-color-background-surface);--sunken:var(--ds-semantic-color-background-sunken);--ink:var(--ds-semantic-color-foreground-default);--soft:var(--ds-semantic-color-foreground-muted);--line:var(--ds-semantic-color-border-subtle);--mark:var(--ds-semantic-color-border-strong);--brand:var(--ds-semantic-color-foreground-brand-default);--brand-bg:var(--ds-semantic-color-background-brand-default);--on-brand:var(--ds-semantic-color-foreground-on-brand);--brand-soft:var(--ds-semantic-color-background-brand-muted);--brand-line:var(--ds-semantic-color-border-brand-muted);--focus:var(--ds-semantic-color-border-focus);--edge:var(--ds-semantic-border-width) solid var(--line);--r:var(--ds-semantic-radius-surface)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;overflow-x:clip;background:var(--ds-semantic-color-background-default)}
+h1,h2,h3{margin:0;text-wrap:balance}
+p{margin:12px 0 0;max-width:66ch}
+.band{padding-block:clamp(28px,4vw,64px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:auto}
+.hero{background:var(--brand-soft)}
+.tint{background:var(--sunken)}
+.intro{font-size:18px}
+.lead{color:var(--soft)}
+.qrow{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:24px}
+.bubble{font-family:var(--ds-semantic-typography-heading-sm-font-family);font-size:clamp(22px,3vw,30px);line-height:1.2;background:var(--surface);border:2px solid var(--brand);border-radius:20px 20px 20px 4px;padding:14px 22px}
+.who{font-size:15px;color:var(--soft)}
+.strip{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.strip li{position:relative}
+.strip a{display:flex;flex-direction:column;height:100%;padding:14px;background:var(--surface);border:var(--edge);border-radius:var(--r);color:var(--ink);text-decoration:none}
+.strip a:hover{border-color:var(--brand)}
+.strip a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.strip li+li::before{content:"";position:absolute;left:-12px;top:34px;width:9px;height:9px;border:solid var(--brand);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.strip .n{display:flex;align-items:center;gap:8px;font-weight:700}
+.strip .n i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand-bg);color:var(--on-brand);font-style:normal;font-size:13px}
+.strip .big{font-family:var(--ds-semantic-typography-heading-sm-font-family);font-size:26px;line-height:1.1;margin-top:12px;white-space:nowrap}
+.strip .what{font-size:14px;color:var(--soft);margin-top:2px}
+.strip .cost{margin-top:auto;padding-top:10px;font-size:13px;color:var(--soft);white-space:nowrap}
+.strip .cost b{color:var(--ink)}
+.total{margin-top:14px;font-size:15px}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:40px;align-items:start}
+.step .num{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--brand-bg);color:var(--on-brand);font-weight:700;margin-bottom:12px}
+.step p{font-size:16px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{padding:3px 12px;border-radius:999px;background:var(--surface);border:var(--edge);font-size:13px;white-space:nowrap}
+.panel{background:var(--surface);border:var(--edge);border-radius:var(--r);padding:16px}
+.words{display:grid;gap:10px}
+.word{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px;background:var(--surface);border:var(--edge);border-radius:10px}
+.word small{color:var(--soft);font-size:13px}
+.word b{font-weight:600}
+.word.orig{border-color:var(--brand)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.col h4{font-size:14px;line-height:1.3;padding-bottom:8px;border-bottom:var(--edge);min-height:3.6em}
+.col h4 small{display:block;color:var(--soft);font-weight:400;font-size:12px}
+.col ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;counter-reset:r}
+.col li{counter-increment:r;display:grid;grid-template-columns:1.4em minmax(0,1fr);gap:6px;font-size:14px;line-height:1.3;padding:6px;border-radius:6px}
+.col li::before{content:counter(r);color:var(--soft);font-variant-numeric:tabular-nums}
+.col li small{display:block;color:var(--soft);font-size:12px}
+.col li.key{background:var(--brand-bg);color:var(--on-brand)}
+.col li.key::before,.col li.key small{color:var(--on-brand)}
+.col li.odd{outline:1px dashed var(--mark)}
+.col .found{margin-top:8px;font-size:13px;padding:6px;border-top:var(--edge)}
+.col .found b{color:var(--brand)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:13px;color:var(--soft)}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend .lk::before{background:var(--brand-bg)}
+.legend .lo::before{outline:1px dashed var(--mark)}
+.fused{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;counter-reset:f}
+.fused li{counter-increment:f;display:grid;grid-template-columns:1.8em minmax(0,1fr);gap:6px;font-size:14px;line-height:1.3;padding:6px;border-radius:6px}
+.fused li::before{content:counter(f);color:var(--soft);font-variant-numeric:tabular-nums;text-align:right}
+.fused li small{display:block;color:var(--soft);font-size:12px}
+.fused li.key{background:var(--brand-bg);color:var(--on-brand)}
+.fused li.key::before,.fused li.key small{color:var(--on-brand)}
+.fused li.odd{outline:1px dashed var(--mark)}
+.fig{position:relative;height:440px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font-family:var(--ds-semantic-typography-body-md-font-family);font-size:13px;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+.fig .ax{fill:var(--soft);font-size:12px}
+.fig .hd{font-weight:700;font-size:13px}
+.fig .ln{fill:none;stroke:var(--mark);stroke-width:1.5}
+.fig .ln.key{stroke:var(--brand);stroke-width:3.5}
+.fig .dot{fill:var(--mark)}
+.fig .dot.key{fill:var(--brand)}
+.fig .rail{stroke:var(--line);stroke-width:1}
+.fig text.key{fill:var(--brand);font-weight:700}
+.ans{font-size:17px;line-height:1.6}
+.ans p{max-width:none}
+.cite{display:inline-grid;place-items:center;min-width:1.5em;height:1.5em;padding:0 4px;margin:0 1px;border-radius:5px;background:var(--brand-soft);color:var(--ink);font-size:12px;font-weight:700;vertical-align:2px;border:1px solid var(--brand-line)}
+.srcs{list-style:none;margin:16px 0 0;padding:12px 0 0;border-top:var(--edge);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font-size:13px;counter-reset:c}
+.srcs li{counter-increment:c;color:var(--soft)}
+.srcs li::before{content:"[" counter(c) "] ";font-weight:700;color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:16px}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:var(--edge)}
+th{font-size:13px;color:var(--soft);font-weight:600}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:700;border-bottom:0}
+.foot{font-size:14px;color:var(--soft)}
+@media(max-width:1000px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.strip li:nth-child(4)::before{display:none}.step{grid-template-columns:minmax(0,1fr);gap:20px}}
+@media(max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}.col h4{min-height:0}.fused,.srcs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.strip li::before{display:none}.intro{font-size:17px}.word{grid-template-columns:minmax(0,1fr);gap:2px}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+<div class="in">
+<h1>From question to answer, in six steps</h1>
+<p class="intro">This follows one real question through the knowledge base. It starts with about 23,000 passages and ends with a short answer backed by ten of them. Choose a step to see what it actually did.</p>
+<div class="qrow">
+<div class="bubble">"Is there a cap on vacation days?"</div>
+<div class="who">Asked by a test employee, searching the company and product docs.</div>
+</div>
+<ol class="strip">
+<li><a href="#question"><span class="n"><i>1</i>Question</span><span class="big">1</span><span class="what">in everyday words</span><span class="cost"><b>free</b></span></a></li>
+<li><a href="#rewrite"><span class="n"><i>2</i>Rewrite</span><span class="big">3</span><span class="what">ways to word it</span><span class="cost"><b>1.3 s</b> · $0.0001</span></a></li>
+<li><a href="#vector"><span class="n"><i>3</i>Meaning</span><span class="big">3 × 30</span><span class="what">closest by meaning</span><span class="cost"><b>free</b></span></a></li>
+<li><a href="#keyword"><span class="n"><i>4</i>Keywords</span><span class="big">3 × 30</span><span class="what">most shared words</span><span class="cost"><b>free</b></span></a></li>
+<li><a href="#rerank"><span class="n"><i>5</i>Rerank</span><span class="big">30 → 10</span><span class="what">merged, then the best picked</span><span class="cost"><b>1.4 s</b> · $0.0014</span></a></li>
+<li><a href="#answer"><span class="n"><i>6</i>Answer</span><span class="big">1</span><span class="what">answer, ten sources</span><span class="cost"><b>3.9 s</b> · $0.0124</span></a></li>
+</ol>
+<p class="total">The whole question took about 7 seconds and cost about 1.4 cents.</p>
+</div>
+</section>
+
+<section class="band" id="question">
+<div class="in step">
+<div>
+<span class="num">1</span>
+<h2>The question arrives in everyday words</h2>
+<p>People say "vacation days" and "cap". The handbook says "paid time off", "PTO" and "annual limit". That gap is the whole problem: a search can only find passages that are close to what you typed.</p>
+</div>
+<div class="panel">
+<div class="words">
+<div class="word orig"><small>You asked</small><b>Is there a cap on vacation days?</b></div>
+<div class="word"><small>Handbook says</small><b>Flexible Paid Time Off (PTO) · no set annual limit</b></div>
+</div>
+<p class="lead" style="font-size:15px">The passage that best answers the question is the overview of the Flexible PTO policy. Follow it, highlighted, through every step below.</p>
+</div>
+</div>
+</section>
+
+<section class="band tint" id="rewrite">
+<div class="in step">
+<div>
+<span class="num">2</span>
+<h2>A small, cheap model rewords it</h2>
+<p>Claude Haiku writes two more versions of the question, in the terms the documents are likely to use. The original is always kept too, in case a rewrite drifts.</p>
+<p>Every later search runs three times, once for each wording.</p>
+<div class="meta"><span class="chip">Claude Haiku</span><span class="chip">1.3 seconds</span><span class="chip">$0.0001</span></div>
+</div>
+<div class="words">
+<div class="word orig"><small>Original</small><b>Is there a cap on vacation days?</b></div>
+<div class="word"><small>Rewrite 1</small><b>GitLab paid time off policy maximum accrual limit</b></div>
+<div class="word"><small>Rewrite 2</small><b>GitLab handbook unlimited vacation PTO carryover cap</b></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="vector">
+<div class="in step">
+<div>
+<span class="num">3</span>
+<h2>Search by meaning</h2>
+<p>Every passage was turned into a list of numbers that captures what it's about. Each wording gets the same treatment, and the 30 passages whose numbers are closest come back. This finds passages that say the same thing in different words.</p>
+<p>With the original wording, the PTO overview wasn't in the top 30 at all. The first rewrite put it at number 1.</p>
+<div class="meta"><span class="chip">Runs on this computer</span><span class="chip">Free</span><span class="chip">Only passages the asker may see</span></div>
+</div>
+<div><div class="cols" id="vcols"></div><div class="legend"><span class="lk">The passage that answers it</span><span class="lo">Close in meaning, wrong topic</span></div></div>
+</div>
+</section>
+
+<section class="band tint" id="keyword">
+<div class="in step">
+<div>
+<span class="num">4</span>
+<h2>Search by words</h2>
+<p>The same three wordings, searched the old-fashioned way: passages that share the most words come first. It catches exact terms, names and codes that meaning search can blur.</p>
+<p>It also picks up passages that only share a word. "Vacation" pulls in Brazil's leave rules, and "limit" pulls in a product settings page.</p>
+<div class="meta"><span class="chip">Runs in the database</span><span class="chip">Free</span></div>
+</div>
+<div><div class="cols" id="kcols"></div><div class="legend"><span class="lk">The passage that answers it</span><span class="lo">Shares words, wrong topic</span></div></div>
+</div>
+</section>
+
+<section class="band" id="rerank">
+<div class="in">
+<div class="step">
+<div>
+<span class="num">5</span>
+<h2>Merge the six lists, then rerank</h2>
+<p>First the six lists are merged into one. A passage that shows up high on several lists beats one that tops only one, so it's a vote, not a contest of scores. That leaves 30 candidates.</p>
+<p>Merging is only counting, so it can't tell "on the same topic" from "answers the question". The PTO overview sits at number 8, below country pages, and a product page about usage caps made the list on the word "cap".</p>
+</div>
+<div class="panel"><h3 style="font-size:16px">After merging: the top 12 of 30</h3><ol class="fused" id="fused" style="margin-top:12px"></ol></div>
+</div>
+<div class="step" style="margin-top:40px">
+<div>
+<p style="margin-top:0">Then Claude Haiku reads all 30 next to the question and picks the ten that actually contain the answer, best first. It's too slow to read 23,000 passages, but 30 takes about a second and a half.</p>
+<p>The PTO overview jumps from 8 to 1. The Brazil, travel and usage-cap passages are dropped, and country pages deep in the list are pulled up, because each one states its own vacation rules.</p>
+<div class="meta"><span class="chip">Claude Haiku</span><span class="chip">1.4 seconds</span><span class="chip">$0.0014</span></div>
+</div>
+<div class="panel"><div class="fig" id="slope"><svg id="sl" role="img" aria-label="Rank of the ten chosen passages before and after reranking. The Flexible PTO overview moves from 8 to 1."></svg></div></div>
+</div>
+</div>
+</section>
+
+<section class="band tint" id="answer">
+<div class="in step">
+<div>
+<span class="num">6</span>
+<h2>Write the answer, citing each source</h2>
+<p>Claude Sonnet, a larger model, gets the question and the ten passages, numbered. It may only use what they say, and it must put a source number after every statement so you can check it.</p>
+<p>It answers what the sources cover and says plainly what they don't.</p>
+<div class="meta"><span class="chip">Claude Sonnet</span><span class="chip">3.9 seconds</span><span class="chip">$0.0124</span></div>
+<div class="scroll">
+<table>
+<thead><tr><th>Step</th><th>Model</th><th class="r">Time</th><th class="r">Cost</th></tr></thead>
+<tbody>
+<tr><td>Rewrite</td><td>Haiku</td><td class="r">1.3 s</td><td class="r">$0.0001</td></tr>
+<tr><td>Search</td><td>none</td><td class="r">0.3 s</td><td class="r">free</td></tr>
+<tr><td>Rerank</td><td>Haiku</td><td class="r">1.4 s</td><td class="r">$0.0014</td></tr>
+<tr><td>Answer</td><td>Sonnet</td><td class="r">3.9 s</td><td class="r">$0.0124</td></tr>
+</tbody>
+<tfoot><tr><td>Total</td><td></td><td class="r">about 7 s</td><td class="r">$0.0139</td></tr></tfoot>
+</table>
+</div>
+</div>
+<div class="panel ans">
+<p style="margin-top:0">GitLab's general Flexible PTO policy sets no specific annual limit on PTO. Time off beyond 25 consecutive calendar days (including weekends and holidays) needs special permission from your Manager, People Business Partner, and the Absence Management Team <span class="cite">1</span>. The policy also recommends taking at least 25 days in total per year <span class="cite">1</span>. Canada's policy likewise has no set annual limit <span class="cite">2</span>.</p>
+<p>Some country entities have statutory entitlements that run concurrently with PTO. These are minimums, and the sources describe them as entitlements rather than caps. Examples: Japan guarantees 10 days after six months, up to a maximum of 20 days <span class="cite">3</span>; the Netherlands gives at least 20 days <span class="cite">5</span><span class="cite">6</span>; Belgium gives 20 statutory days <span class="cite">7</span>; Australia gives 4 weeks <span class="cite">8</span>; New Zealand gives a minimum of 4 weeks <span class="cite">9</span>; Ireland gives 4 weeks <span class="cite">10</span>. Singapore's entitlement rises from 7 days at one year of service to 14 days at eight years <span class="cite">4</span>.</p>
+<p>The sources do not say whether these country entitlements act as upper limits on vacation days, and they do not cover every country.</p>
+<ol class="srcs" id="srcs"></ol>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>Why each step is there</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Step</th><th>What it fixes</th><th>Without it, in this example</th></tr></thead>
+<tbody>
+<tr><td>Rewrite</td><td>People and documents use different words</td><td>The PTO overview isn't found by either search</td></tr>
+<tr><td>Search by meaning</td><td>Same idea, different words</td><td>The PTO overview is found only by words, at number 6</td></tr>
+<tr><td>Search by words</td><td>Exact terms, names and codes</td><td>Little here; it matters most for codes and names</td></tr>
+<tr><td>Merge</td><td>Six lists need one order</td><td>No single list to pass on</td></tr>
+<tr><td>Rerank</td><td>"Same topic" isn't "answers it"</td><td>The answer starts from Canada, with Brazil and a product page in the mix</td></tr>
+<tr><td>Answer with citations</td><td>A list of passages isn't an answer</td><td>You read ten passages yourself</td></tr>
+</tbody>
+</table>
+</div>
+<p class="foot">The rewrites, the final ten passages, the answer, the times and the costs come from the system's question log for 10 December 2026. The search lists were recomputed afterwards with the same settings, to show what each search returns. A plain search on the search page skips rewriting, reranking and the answer, so it's free.</p>
+</div>
+</section>
+
+<script>
+{
+const KEY=6860;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WORDS=['Is there a cap on vacation days?','GitLab paid time off policy maximum accrual limit','GitLab handbook unlimited vacation PTO carryover cap'];
+const VEC=[
+  {top:[[7621,'Vacation time','Netherlands benefits'],[6811,'About our terminology','Time off and absence'],[7667,'Paid time off (vacation)','France'],[6868,'Public holiday questions','Time off types'],[7848,'On-call support','New Zealand benefits',1]],found:null},
+  {top:[[6860,'Overview','Flexible Paid Time Off (PTO)'],[7640,'Paid time off and vacation','Canada'],[7896,'Annual leave','Singapore'],[7667,'Paid time off (vacation)','France'],[14292,'Changing policy limits','Product docs: security policies',1]],found:1},
+  {top:[[7640,'Paid time off and vacation','Canada'],[7595,'Vacation leave','Belgium'],[6864,'Global statutory requirements','Flexible Paid Time Off (PTO)'],[6860,'Overview','Flexible Paid Time Off (PTO)'],[6859,'Flexible Paid Time Off (PTO)','Time off types']],found:4}];
+const KW=[
+  {top:[[7864,'Brazil','Remote.com',1],[7710,'Mexico','Global expansion',1],[7606,'Vacation money','Netherlands benefits'],[7863,'Brazil','Remote.com',1],[7640,'Paid time off and vacation','Canada']],found:null},
+  {top:[[17034,'CI/CD settings','Product docs: GitLab.com settings',1],[7896,'Annual leave','Singapore'],[6983,'United Kingdom','Entity-specific employment policies'],[8589,'General guidelines','Travel and expense policy',1],[7169,'New York paid family leave','US leave of absence']],found:6},
+  {top:[[6859,'Flexible Paid Time Off (PTO)','Time off types'],[7595,'Vacation leave','Belgium'],[7667,'Paid time off (vacation)','France'],[7606,'Vacation money','Netherlands benefits'],[7640,'Paid time off and vacation','Canada']],found:null}];
+const LABELS=['Original','Rewrite 1','Rewrite 2'];
+function cols(el,data){
+  document.getElementById(el).innerHTML=data.map((c,i)=>`<div class="col"><h4>${LABELS[i]}<small>${esc(WORDS[i])}</small></h4><ol>${c.top.map(([id,t,s,odd])=>`<li class="${id===KEY?'key':odd?'odd':''}"><span>${esc(t)}<small>${esc(s)}</small></span></li>`).join('')}</ol><div class="found">PTO overview: <b>${c.found?'number '+c.found:'not in the top 30'}</b></div></div>`).join('');
+}
+cols('vcols',VEC);cols('kcols',KW);
+
+const FUSED=[[7640,'Paid time off and vacation','Canada'],[7667,'Paid time off (vacation)','France'],[7595,'Vacation leave','Belgium'],[7606,'Vacation money','Netherlands'],[7896,'Annual leave','Singapore'],[6864,'Global statutory requirements','Flexible PTO'],[7675,'Time off and leave','Japan'],[6860,'Overview','Flexible Paid Time Off (PTO)'],[7863,'Brazil','Remote.com',1],[8589,'General guidelines','Travel and expense policy',1],[11617,'Usage caps','Product docs: GitLab Credits',1],[6859,'Flexible Paid Time Off (PTO)','Time off types']];
+document.getElementById('fused').innerHTML=FUSED.map(([id,t,s,odd])=>`<li class="${id===KEY?'key':odd?'odd':''}"><span>${esc(t)}<small>${esc(s)}</small></span></li>`).join('');
+
+const FINAL=[[6860,8,'PTO overview'],[7640,1,'Canada'],[7675,7,'Japan'],[7896,5,'Singapore'],[7606,4,'Netherlands pay'],[7621,14,'Netherlands'],[7595,3,'Belgium'],[7829,22,'Australia'],[7850,17,'New Zealand'],[7693,28,'Ireland']];
+document.getElementById('srcs').innerHTML=['Flexible PTO: overview','Canada: paid time off and vacation','Japan: time off and leave','Singapore: annual leave','Netherlands: vacation money','Netherlands: vacation time','Belgium: vacation leave','Australia: annual leave','New Zealand: annual leave','Ireland: time off'].map(s=>`<li>${esc(s)}</li>`).join('');
+
+const s=document.getElementById('sl'),box=document.getElementById('slope');
+function draw(){
+  const W=box.clientWidth,H=box.clientHeight,narrow=W<460;
+  const l=narrow?34:48,r=narrow?136:150,t=34,b=12,x1=l,x2=W-r;
+  const yL=n=>t+(n-1)*(H-t-b)/29,yR=n=>t+(n-1)*(H-t-b)/9;
+  let o=`<text class="hd" x="${x1}" y="16" text-anchor="middle">Merged</text><text class="hd" x="${x2}" y="16" text-anchor="middle">Reranked</text>`;
+  o+=`<line class="rail" x1="${x1}" x2="${x1}" y1="${t}" y2="${H-b}"/><line class="rail" x1="${x2}" x2="${x2}" y1="${t}" y2="${yR(10)}"/>`;
+  for(const n of [1,10,20,30])o+=`<text class="ax" x="${x1-10}" y="${yL(n)+4}" text-anchor="end">${n}</text>`;
+  const order=[...FINAL.keys()].sort((a,b)=>(FINAL[a][0]===KEY)-(FINAL[b][0]===KEY));
+  for(const i of order){
+    const [id,from,name]=FINAL[i],k=id===KEY?' key':'',ya=yL(from),yb=yR(i+1);
+    o+=`<path class="ln${k}" d="M${x1} ${ya}C${(x1+x2)/2} ${ya} ${(x1+x2)/2} ${yb} ${x2} ${yb}"/><circle class="dot${k}" cx="${x1}" cy="${ya}" r="4"/><circle class="dot${k}" cx="${x2}" cy="${yb}" r="4"/>`;
+    o+=`<text class="${k.trim()}" x="${x2+10}" y="${yb+4}">${i+1}. ${esc(name)}</text>`;
+  }
+  const kf=FINAL[0][1];
+  o+=`<text class="key" x="${x1+10}" y="${yL(kf)+18}">from ${kf}</text>`;
+  s.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  s.innerHTML=o;
+}
+const ro=new ResizeObserver(draw);
+ro.observe(box);
+}
+</script>
+</body>
+</html>

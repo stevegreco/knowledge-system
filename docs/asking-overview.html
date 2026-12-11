@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two ways to ask</title>
+<meta name="claude:search" content="A plain-language overview of how a question reaches a company knowledge base, either typed into a search page or asked through an AI assistant. A route diagram you can switch between the two paths shows each stop, with numbered steps beneath, the assistant's three tools, the rules both paths share, and a short glossary. Also called a user flow or explainer of RAG search and MCP.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400..700&family=Source+Sans+3:wght@300..900&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/base.css">
+<style>
+/* VOICE everyday: a patient overview for people who don't build software
+   IDEA a library with two entrances, one front desk, one set of shelves
+   PICTURE a route map from "You" to the library, switchable between the search page and the AI assistant
+   COLOUR Taproot semantic tokens only; brand marks the route being followed
+   TYPE Taproot recipes (Lora headings, Source Sans 3 text) from its base stylesheet
+   LAYOUT title and switch over a full-width route map, steps beneath; on a phone the map turns vertical */
+:root{--surface:var(--ds-semantic-color-background-surface);--sunken:var(--ds-semantic-color-background-sunken);--ink:var(--ds-semantic-color-foreground-default);--soft:var(--ds-semantic-color-foreground-muted);--line:var(--ds-semantic-color-border-subtle);--mark:var(--ds-semantic-color-border-strong);--brand:var(--ds-semantic-color-foreground-brand-default);--brand-bg:var(--ds-semantic-color-background-brand-default);--on-brand:var(--ds-semantic-color-foreground-on-brand);--brand-soft:var(--ds-semantic-color-background-brand-muted);--focus:var(--ds-semantic-color-border-focus);--edge:var(--ds-semantic-border-width) solid var(--line);--r:var(--ds-semantic-radius-surface)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;overflow-x:clip;background:var(--ds-semantic-color-background-default)}
+h1,h2,h3{margin:0;text-wrap:balance}
+p{margin:12px 0 0;max-width:66ch}
+.band{padding-block:clamp(28px,4vw,64px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:auto}
+.hero{background:var(--brand-soft)}
+.tint{background:var(--sunken)}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px 32px}
+.top p{font-size:18px}
+.switch{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--surface);border:var(--edge);border-radius:999px}
+.switch button{font:inherit;font-weight:600;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:none;color:var(--ink);cursor:pointer}
+.switch button:hover{background:var(--sunken)}
+.switch button[aria-pressed=true]{background:var(--brand-bg);color:var(--on-brand)}
+.switch button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+figure{margin:24px 0 0}
+.fig{position:relative;height:380px;background:var(--surface);border:var(--edge);border-radius:var(--r)}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+figcaption{margin-top:8px;color:var(--soft);font-size:15px}
+svg text{font-family:var(--ds-semantic-typography-body-md-font-family);fill:var(--ink)}
+.nt{font-size:15px;font-weight:700}
+.ns{font-size:13px;fill:var(--soft)}
+.box{fill:var(--surface);stroke:var(--mark);stroke-width:1.5}
+.on .box{stroke:var(--brand);stroke-width:2.5}
+.ed{fill:none;stroke:var(--mark);stroke-width:2;stroke-dasharray:5 5}
+.on .ed{stroke:var(--brand);stroke-width:3;stroke-dasharray:none}
+.off{opacity:.35}
+.ppl{fill:var(--mark)}
+.on .ppl{fill:var(--brand)}
+.bk1{fill:var(--brand)}
+.bk2{fill:var(--mark)}
+.bk3{fill:var(--brand-soft);stroke:var(--mark)}
+.shelf{stroke:var(--mark);stroke-width:2}
+.bdg{fill:var(--brand-bg)}
+.bdg+text{fill:var(--on-brand);font-size:12px;font-weight:700}
+.tok{fill:var(--brand);stroke:var(--surface);stroke-width:3}
+.steps{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;counter-reset:s}
+@media(min-width:820px){.steps.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.steps li{counter-increment:s;background:var(--surface);border:var(--edge);border-radius:var(--r);padding:16px}
+.steps b{display:flex;align-items:center;gap:8px}
+.steps b::before{content:counter(s);flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand-bg);color:var(--on-brand);font-size:13px}
+.steps p{margin-top:6px;font-size:15px}
+.lead{margin-top:8px;color:var(--soft)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:24px}
+.card{background:var(--surface);border:var(--edge);border-radius:var(--r);padding:20px}
+.card svg{width:44px;height:44px;color:var(--brand);display:block;margin-bottom:12px}
+.card p{font-size:15px}
+.tag{display:inline-block;margin-top:12px;padding:2px 10px;border-radius:999px;background:var(--sunken);font-size:13px;color:var(--soft)}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:24px}
+.rules h3{padding-top:12px;border-top:3px solid var(--brand)}
+.rules p{font-size:15px}
+dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 40px;margin:24px 0 0}
+dt{font-weight:700}
+dd{margin:2px 0 0;font-size:15px;color:var(--soft)}
+.foot{font-size:14px;color:var(--soft)}
+@media(max-width:820px){.three,.rules{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){dl{grid-template-columns:minmax(0,1fr)}.top p{font-size:17px}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+<div class="in">
+<div class="top">
+<div>
+<h1>Two ways to ask, one library</h1>
+<p>You can type a question into the search page, or ask an AI assistant to look it up for you. Both end up at the same front desk, which only shows you what you're allowed to see and always says where an answer came from.</p>
+</div>
+<div class="switch" role="group" aria-label="Show the route for">
+<button type="button" id="r-web" data-r="web" aria-pressed="true">Search page</button>
+<button type="button" id="r-agent" data-r="agent" aria-pressed="false">AI assistant</button>
+</div>
+</div>
+<figure>
+<div class="fig" id="fig"><svg id="map" role="img" aria-label="Route of a question from you to the library and back"></svg></div>
+<figcaption id="cap"></figcaption>
+</figure>
+<ol class="steps" id="steps"></ol>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>What the assistant can do with the library</h2>
+<p class="lead">The assistant gets three tools. It reads a short description of each and picks one, the way you'd pick between a search box and asking a librarian.</p>
+<div class="three">
+<div class="card">
+<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="18" cy="18" r="11" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M26 26l11 11" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/></svg>
+<h3>Look it up</h3>
+<p>Brings back the passages that best match the question. The assistant reads them and writes the answer itself. If they don't answer it, it looks again with different words.</p>
+<span class="tag">Used most often · free</span>
+</div>
+<div class="card">
+<svg viewBox="0 0 44 44" aria-hidden="true"><path d="M6 8h32a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H18l-9 8v-8H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><path d="M12 16h20M12 22h13" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+<h3>Ask for a written answer</h3>
+<p>The library writes the answer itself, with numbered sources, and the assistant passes it on. Useful when you want the library's own answer rather than the assistant's.</p>
+<span class="tag">About 1.5 cents a question</span>
+</div>
+<div class="card">
+<svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 12c-5-4-11-4-17-3v25c6-1 12-1 17 3 5-4 11-4 17-3V9c-6-1-12-1-17 3z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><path d="M22 12v25" stroke="currentColor" stroke-width="3"/></svg>
+<h3>Open a full entry</h3>
+<p>Some collections are made of linked entries, like an encyclopedia. This opens one entry in full and lists the entries it points to, so the assistant can follow a "see also" to the answer.</p>
+<span class="tag">Free</span>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band tint">
+<div class="in">
+<h2>The same rules, whichever way you ask</h2>
+<div class="rules">
+<div>
+<h3>You only see what you may see</h3>
+<p>The front desk checks who is asking before it searches, and skips every document that person isn't allowed to read. The assistant is set up to ask as one particular person, and it can't ask to be someone else.</p>
+</div>
+<div>
+<h3>Answers show their sources</h3>
+<p>Every passage comes with the document and section it came from, so you can open the original and check it. When nothing matches, the answer says so instead of guessing.</p>
+</div>
+<div>
+<h3>Every question is recorded</h3>
+<p>Each question is logged with who asked, which route it took and what came back. When an answer is wrong, that record shows where it went wrong.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>Words you might hear</h2>
+<dl>
+<div><dt>Knowledge base</dt><dd>The library: all the documents, broken into short passages so the right one can be found.</dd></div>
+<div><dt>Passage</dt><dd>A few paragraphs from one document, about one topic. Searches return passages, not whole documents.</dd></div>
+<div><dt>Catalog</dt><dd>One collection in the library, such as the company handbook or the product docs. You can search one or all of them.</dd></div>
+<div><dt>AI assistant</dt><dd>A chat tool such as Claude Code or Cursor that can use tools on your behalf.</dd></div>
+<div><dt>MCP</dt><dd>Model Context Protocol: a standard way to plug tools into an AI assistant. Here it's the connector between the assistant and the front desk.</dd></div>
+<div><dt>API</dt><dd>The front desk: the one program that every route goes through. It checks access, searches, and keeps the log.</dd></div>
+<div><dt>Citation</dt><dd>A numbered pointer from a sentence in an answer to the passage that supports it.</dd></div>
+<div><dt>Search by meaning</dt><dd>Finding passages that say the same thing in other words, alongside passages that share your exact words.</dd></div>
+</dl>
+<p class="foot">This overview describes the knowledge system in this project. The cost figure is its default setting.</p>
+</div>
+</section>
+
+<script>
+{
+const NODES={youA:{t:'You',k:'p'},youB:{t:'You',k:'p'},page:{t:'Search page',s:'the website'},asst:{t:'AI assistant',s:'Claude, Cursor'},conn:{t:'Connector',s:'the MCP'},desk:{t:'Front desk',s:'the API'},lib:{t:'Library',s:'your documents',k:'l'}};
+const ROUTES={
+  web:{path:['youA','page','desk','lib'],cap:'The search page route: three stops between you and the library.',steps:[
+    ['You','You type a question into the search page, in your own words.'],
+    ['Search page','The page sends your question to the front desk, along with who you are.'],
+    ['Front desk','It checks what you may see, then looks for passages that match by meaning and by exact words.'],
+    ['Library','Only documents you may read are searched. The best matches go back to the desk.'],
+    ['Back to you','You see the matching passages with their sources. Ask for an answer instead, and Claude reads them and writes a short reply that cites each one.']]},
+  agent:{path:['youB','asst','conn','desk','lib'],cap:'The AI assistant route: one extra stop, the connector, then the same desk and library.',steps:[
+    ['You','You ask your AI assistant a question in an ordinary chat.'],
+    ['AI assistant','It sees the question is about something the library covers, and picks one of its tools.'],
+    ['Connector','The connector passes the request to the front desk, always as the person it was set up for.'],
+    ['Front desk','The same check and the same search as the search page.'],
+    ['Library','Only documents that person may read are searched. The best matches go back.'],
+    ['Back to you','The assistant reads the passages and answers you, naming its sources. If they fall short, it searches again.']]}
+};
+const svg=document.getElementById('map'),fig=document.getElementById('fig');
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+let route='web';
+
+function layout(W){
+  if(W>=680){
+    const m=16,cw=(W-2*m)/5,c=i=>m+cw*(i+.5),w=Math.min(150,cw-26),yA=96,yB=284,yM=190;
+    return {H:380,wide:true,p:{youA:[c(0),yA],youB:[c(0),yB],page:[(c(1)+c(2))/2,yA],asst:[c(1),yB],conn:[c(2),yB],desk:[c(3),yM],lib:[c(4),yM]},w,lh:112};
+  }
+  const xA=W*.27,xB=W*.73,xM=W/2,w=Math.min(160,W*.42);
+  return {H:660,wide:false,p:{youA:[xA,56],youB:[xB,56],page:[xA,205],asst:[xB,160],conn:[xB,265],desk:[xM,400],lib:[xM,560]},w,lh:120};
+}
+function size(id,L){const n=NODES[id];return n.k==='p'?[44,48]:n.k==='l'?[L.w,L.lh]:[L.w,58]}
+function ends(a,b,L){
+  const [ax,ay]=L.p[a],[bx,by]=L.p[b],[aw,ah]=size(a,L),[bw,bh]=size(b,L);
+  if(L.wide){const x1=ax+aw/2,x2=bx-bw/2,xm=(x1+x2)/2;return `M${x1} ${ay}C${xm} ${ay} ${xm} ${by} ${x2} ${by}`}
+  const y1=ay+ah/2,y2=by-bh/2,ym=(y1+y2)/2;return `M${ax} ${y1}C${ax} ${ym} ${bx} ${ym} ${bx} ${y2}`;
+}
+function node(id,L){
+  const n=NODES[id],[x,y]=L.p[id],[w,h]=size(id,L);
+  if(n.k==='p'){
+    const lab=L.wide?`<text class="nt" x="${x}" y="${y+46}" text-anchor="middle">You</text>`:`<text class="nt" x="${x+28}" y="${y+6}">You</text>`;
+    return `<circle class="ppl" cx="${x}" cy="${y-14}" r="11"/><path class="ppl" d="M${x-18} ${y+22}Q${x-18} ${y+1} ${x} ${y+1}Q${x+18} ${y+1} ${x+18} ${y+22}Z"/>${lab}`;
+  }
+  let out=`<rect class="box" x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="10"/>`;
+  if(n.k==='l'){
+    const top=y-h/2,base=y+h/2-14,cnt=Math.floor((w-28)/12),x0=x-cnt*6+2;
+    out+=`<text class="nt" x="${x}" y="${top+24}" text-anchor="middle">${n.t}</text><text class="ns" x="${x}" y="${top+42}" text-anchor="middle">${n.s}</text>`;
+    for(let i=0;i<cnt;i++){const bh=20+((i*7)%4)*4;out+=`<rect class="bk${i%3+1}" x="${x0+i*12}" y="${base-bh}" width="8" height="${bh}" rx="1"/>`}
+    return out+`<line class="shelf" x1="${x-w/2+10}" x2="${x+w/2-10}" y1="${base+1}" y2="${base+1}"/>`;
+  }
+  return out+`<text class="nt" x="${x}" y="${y-3}" text-anchor="middle">${n.t}</text><text class="ns" x="${x}" y="${y+16}" text-anchor="middle">${n.s}</text>`;
+}
+function badge(id,i,L){
+  const [x,y]=L.p[id],[w,h]=size(id,L),bx=x-w/2+(NODES[id].k==='p'?-6:4),by=y-h/2+(NODES[id].k==='p'?-12:4);
+  return `<circle class="bdg" cx="${bx}" cy="${by}" r="11"/><text x="${bx}" y="${by+4}" text-anchor="middle">${i+1}</text>`;
+}
+function edges(list){const e=[];for(let i=1;i<list.length;i++)e.push([list[i-1],list[i]]);return e}
+function draw(){
+  const W=fig.clientWidth,L=layout(W);
+  if(fig.clientHeight!==L.H)fig.style.height=L.H+'px';
+  svg.setAttribute('viewBox',`0 0 ${W} ${L.H}`);
+  const act=ROUTES[route].path,other=ROUTES[route==='web'?'agent':'web'].path;
+  const offE=edges(other).filter(([a,b])=>!act.includes(a)||!act.includes(b));
+  const offN=other.filter(id=>!act.includes(id));
+  let s=`<g class="off">${offE.map(([a,b])=>`<path class="ed" d="${ends(a,b,L)}"/>`).join('')}${offN.map(id=>node(id,L)).join('')}</g>`;
+  s+=`<g class="on">${edges(act).map(([a,b])=>`<path class="ed" d="${ends(a,b,L)}"/>`).join('')}${act.map(id=>node(id,L)).join('')}</g>`;
+  s+=act.map((id,i)=>badge(id,i,L)).join('');
+  if(!still.matches){
+    const c=id=>L.p[id].join(' ');
+    const d=`M${c(act[0])}`+edges(act).map(([a,b])=>{const seg=ends(a,b,L);return 'L'+seg.slice(1).replace('C',' C')+`L${c(b)}`}).join('');
+    s+=`<circle class="tok" r="7"><animateMotion dur="8s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1;0;0" keyTimes="0;.42;.5;.92;1" path="${d}"/></circle>`;
+  }
+  svg.innerHTML=s;
+}
+function pick(r){
+  route=r;
+  for(const b of document.querySelectorAll('.switch button'))b.setAttribute('aria-pressed',String(b.dataset.r===r));
+  const R=ROUTES[r];
+  document.getElementById('cap').textContent=R.cap;
+  const st=document.getElementById('steps');
+  st.classList.toggle('six',R.steps.length===6);
+  st.innerHTML=R.steps.map(([t,p])=>`<li><b>${t}</b><p>${p}</p></li>`).join('');
+  draw();
+}
+for(const b of document.querySelectorAll('.switch button'))b.addEventListener('click',()=>pick(b.dataset.r));
+const ro=new ResizeObserver(draw);
+ro.observe(fig);
+still.addEventListener('change',draw);
+pick('web');
+}
+</script>
+</body>
+</html>

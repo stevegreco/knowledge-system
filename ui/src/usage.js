@@ -3,6 +3,7 @@ import '@taproot-ds/tokens/base'
 import '@taproot-ds/web-components'
 import './style.css'
 import { element } from './element.js'
+import { themeSelect } from './theme.js'
 import { count, dollars, JOBS, table } from './table.js'
 
 const report = document.getElementById('report')
@@ -87,3 +88,5 @@ function tableSection(title, note, headers, labels, rows) {
 
 document.getElementById('refresh').addEventListener('click', () => load(monthField.querySelector('ds-select')?.value))
 load()
+
+document.getElementById('theme').replaceChildren(themeSelect())

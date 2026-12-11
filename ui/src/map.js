@@ -122,6 +122,8 @@ canvas.addEventListener('pointermove', (event) => {
   tooltip.style.left = `${Math.max(4, left)}px`
   tooltip.style.top = `${event.offsetY + 14}px`
 })
+window.addEventListener('themechange', draw)
+
 canvas.addEventListener('pointerleave', () => (tooltip.hidden = true))
 
 new ResizeObserver(draw).observe(canvas)

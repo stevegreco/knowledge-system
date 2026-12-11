@@ -4,8 +4,10 @@ import '@taproot-ds/web-components'
 import './style.css'
 import { CATALOGS, loadCatalogs, loadCorpus, TYPES } from './corpus.js'
 import { element } from './element.js'
+import { themeSelect } from './theme.js'
 import { count, dollars, JOBS, table, twoLines } from './table.js'
 import { focusOnMap, loadMap, showOnMap } from './map.js'
+import { SAMPLES } from './samples.js'
 
 const form = document.getElementById('search')
 const status = document.getElementById('status')
@@ -16,7 +18,11 @@ const answerBody = document.getElementById('answer-body')
 const outcome = document.getElementById('outcome')
 const costSection = document.getElementById('cost')
 const step = (name) => document.getElementById(`step-${name}`)
-const field = (name) => document.querySelector(`[name="${name}"]`)
+// The vector tuning section is out of the page unless the search is by meaning, so its fields are looked up there too.
+const tuning = document.getElementById('tuning')
+const field = (name) => document.querySelector(`[name="${name}"]`) ?? tuning.querySelector(`[name="${name}"]`)
+// The text of a select's chosen option, for the folded sections' labels
+const chosen = (name) => field(name).querySelector(`option[value="${CSS.escape(field(name).value)}"]`)?.textContent ?? field(name).value
 
 // What the search step is called, by mode
 const SEARCHES = { vector: 'Search by meaning', keyword: 'Search by keyword' }
@@ -213,7 +219,8 @@ function resultItem(hit, i, reworded, cited) {
   if (cited) head.append(element('ds-badge', { variant: 'accent' }, 'Cited'))
   head.append(
     element('ds-badge', {}, CATALOGS[hit.catalog] ?? hit.catalog),
-    element('ds-badge', { variant: 'info' }, TYPES[hit.doc_type] ?? hit.doc_type),
+    // An OKF concept is a Markdown file, but its format is the point: say so, with the kind of concept it is.
+    element('ds-badge', { variant: 'info' }, hit.concept ? `OKF ${hit.concept.type}` : TYPES[hit.doc_type] ?? hit.doc_type),
   )
   // After rewording, each distance is to the wording that found the chunk, so they can't be compared.
   if (!reworded) head.append(element('ds-badge', {}, `Distance ${hit.distance.toFixed(3)}`))
@@ -221,7 +228,6 @@ function resultItem(hit, i, reworded, cited) {
   if (hit.neighbor) head.append(element('ds-badge', {}, 'Next to a result'))
   if (hit.legacy) head.append(element('ds-badge', { variant: 'warning' }, 'Old version'))
   const replacement = hit.concept?.superseded_by
-  if (hit.concept) head.append(element('ds-badge', {}, hit.concept.type))
   if (replacement) head.append(element('ds-badge', { variant: 'warning' }, `Replaced by ${replacement.title ?? replacement.path}`))
 
   const chunk = element('div', { class: 'chunk' })
@@ -243,20 +249,60 @@ form.addEventListener('submit', (event) => {
 document.getElementById('ask').addEventListener('click', () => {
   if (form.reportValidity()) runAnswer()
 })
+// A folded section says its values in its label, so nothing changed stays out of sight.
+function updateSettings() {
+  const vector = field('mode').value === 'vector'
+  const accordion = document.querySelector('ds-accordion')
+  if (vector && !tuning.isConnected) accordion.insertBefore(tuning, document.getElementById('corpus'))
+  if (!vector && tuning.isConnected) tuning.remove()
+  document.getElementById('tuning-note').hidden = vector
+  field('ef_search').toggleAttribute('disabled', field('method').value !== 'hnsw')
+  document.getElementById('scope').label = `Scope: ${chosen('catalog')}, ${field('k').value} results`
+  tuning.label = `Vector tuning: ${chosen('metric')}, ${field('method').value === 'hnsw' ? `HNSW ${field('ef_search').value}` : 'exact'}`
+}
+
+// Nothing the previous user could see may stay on screen.
+function changeUser() {
+  startOver('Run a search to see results.')
+  answerBody.replaceChildren()
+  showMap()
+  loadCorpus(user())
+}
+
 // Settings re-run the search at once, so their effect is easy to compare. The two Claude options cost a fraction of a cent per search.
 document.getElementById('settings').addEventListener('change', (event) => {
-  if (event.target === field('user')) {
-    // Nothing the previous user could see may stay on screen.
-    startOver('Run a search to see results.')
-    answerBody.replaceChildren()
-    showMap()
-    loadCorpus(user())
-  }
-  const vector = field('mode').value === 'vector'
-  field('metric').toggleAttribute('disabled', !vector)
-  field('method').toggleAttribute('disabled', !vector)
-  field('ef_search').toggleAttribute('disabled', !vector || field('method').value !== 'hnsw')
+  if (event.target === field('user')) changeUser()
+  updateSettings()
   if (searched) runSearch()
+})
+
+// A sample fills in the question, and the catalog and user it needs, then searches. Searching is free; answering is not.
+const sampleSelect = field('sample')
+SAMPLES.forEach(({ group, questions }, g) => {
+  const optgroup = element('optgroup', { label: group })
+  questions.forEach(({ question }, q) => optgroup.append(element('option', { value: `${g}.${q}` }, question)))
+  sampleSelect.append(optgroup)
+})
+sampleSelect.addEventListener('change', () => {
+  if (!sampleSelect.value) return
+  const [g, q] = sampleSelect.value.split('.').map(Number)
+  const sample = SAMPLES[g].questions[q]
+  const changed = []
+  const set = (name, value, label) => {
+    if (field(name).value === value) return
+    field(name).value = value
+    changed.push(`${label} to ${chosen(name)}`)
+  }
+  const catalog = sample.catalog && field('catalog').querySelector(`option[value="${sample.catalog}"]`) ? sample.catalog : 'all'
+  set('catalog', catalog, 'Search in')
+  if (sample.user && sample.user !== user()) {
+    set('user', sample.user, 'Ask as')
+    changeUser()
+  }
+  document.getElementById('sample-note').textContent = changed.length ? `Set ${changed.join(' and ')}.` : ''
+  field('question').value = sample.question
+  updateSettings()
+  runSearch()
 })
 
 function showMap() {
@@ -266,8 +312,12 @@ function showMap() {
 }
 
 customElements.whenDefined('ds-select').then(async () => {
+  updateSettings()
   showMap()
   // Before the corpus, so its table can show catalog titles. If this fails, the corpus explains why.
   await loadCatalogs(field('catalog')).catch(() => {})
+  updateSettings()
   loadCorpus(user())
 })
+
+document.getElementById('theme').replaceChildren(themeSelect())

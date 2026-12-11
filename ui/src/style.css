@@ -87,6 +87,20 @@ aside section {
   gap: var(--ds-primitives-space-3);
 }
 
+.bar-end {
+  display: flex;
+  align-items: end;
+  gap: var(--ds-primitives-space-6);
+}
+
+.bar-end ds-link {
+  padding-bottom: var(--ds-primitives-space-2);
+}
+
+#theme {
+  width: 8rem;
+}
+
 .bar h1 {
   font-size: var(--ds-semantic-typography-heading-sm-font-size);
   line-height: var(--ds-semantic-typography-heading-sm-line-height);
@@ -143,6 +157,25 @@ h3 {
 
 #cost :is(th, td) {
   padding-inline: var(--ds-primitives-space-2);
+}
+
+/* Fields inside a folded settings section, and the corpus counts */
+.fields,
+#corpus-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-primitives-space-3);
+}
+
+/* The sample picker sits under the question, no wider than it needs */
+#sample {
+  display: grid;
+  gap: var(--ds-primitives-space-2);
+  max-width: 32rem;
+}
+
+#sample-note:empty {
+  display: none;
 }
 
 /* The panel is narrow, so section names wrap */

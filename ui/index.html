@@ -1,8 +1,13 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Apply the saved theme before the first paint (see src/theme.js).
+      const theme = localStorage.getItem('theme')
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+    </script>
     <title>Vector search lab</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,7 +19,10 @@
   <body class="lab">
     <header class="bar">
       <h1>Vector search lab</h1>
-      <ds-link variant="standalone" href="/usage.html">Claude usage and cost</ds-link>
+      <div class="bar-end">
+        <ds-link variant="standalone" href="/usage.html">Claude usage and cost</ds-link>
+        <div id="theme"></div>
+      </div>
     </header>
 
     <!-- The panel comes after the results here, so the question is first on a phone and for the keyboard. -->
@@ -25,6 +33,13 @@
           <ds-button type="submit" variant="primary">Search</ds-button>
           <ds-button id="ask" variant="secondary">Answer with Claude</ds-button>
         </form>
+
+        <div id="sample">
+          <ds-select label="Or try a sample question" name="sample" hint="Grouped by what it tests. Picking one runs a search." value="">
+            <option value="">Choose a question</option>
+          </ds-select>
+          <p id="sample-note" class="muted" aria-live="polite"></p>
+        </div>
 
         <div id="outcome" hidden>
           <section id="answer" aria-labelledby="answer-title" hidden>
@@ -81,24 +96,9 @@
 
       <aside aria-label="Settings and corpus">
         <div id="settings">
-          <section aria-labelledby="what-title">
-            <h2 id="what-title">What to search</h2>
-            <ds-select label="Ask as" name="user" value="employee">
-              <option value="employee">Employee</option>
-              <option value="people-partner">People partner</option>
-              <option value="executive">Executive</option>
-            </ds-select>
-            <ds-select label="Search in" name="catalog" value="all">
-              <option value="all">All catalogs</option>
-            </ds-select>
-            <ds-select label="Results" name="k" value="10">
-              <option value="5">5</option>
-              <option value="10">10</option>
-              <option value="20">20</option>
-            </ds-select>
-          </section>
-          <section aria-labelledby="how-title">
-            <h2 id="how-title">How to search</h2>
+          <!-- The settings people change most stay in view. The rest fold away and say their values in their labels. -->
+          <section aria-labelledby="search-title">
+            <h2 id="search-title">Search</h2>
             <ds-select label="Search by" name="mode" value="rerank">
               <option value="vector">Meaning (vectors)</option>
               <option value="keyword">Keywords</option>
@@ -106,32 +106,52 @@
               <option value="rewrite">Both, reworded</option>
               <option value="rerank">Both, reworded, reranked</option>
             </ds-select>
-          </section>
-          <section aria-labelledby="tuning-title">
-            <h2 id="tuning-title">Vector tuning</h2>
-            <p class="muted">Applies only when you search by meaning.</p>
-            <ds-select label="Distance metric" name="metric" value="cosine" disabled>
-              <option value="cosine">Cosine</option>
-              <option value="l2">L2 (straight line)</option>
-              <option value="inner_product">Inner product (negative)</option>
-            </ds-select>
-            <ds-select label="Vector search method" name="method" value="exact" disabled>
-              <option value="exact">Exact: check every chunk</option>
-              <option value="hnsw">HNSW: walk the graph</option>
-            </ds-select>
-            <ds-select label="HNSW effort (ef_search)" name="ef_search" hint="Higher finds more true neighbors, slower" value="40" disabled>
-              <option value="10">10</option>
-              <option value="20">20</option>
-              <option value="40">40</option>
-              <option value="100">100</option>
-              <option value="200">200</option>
+            <ds-select label="Ask as" name="user" value="employee">
+              <option value="employee">Employee</option>
+              <option value="people-partner">People partner</option>
+              <option value="executive">Executive</option>
             </ds-select>
           </section>
+          <ds-accordion heading-level="2">
+            <ds-accordion-section id="scope" label="Scope">
+              <div class="fields">
+                <ds-select label="Search in" name="catalog" value="all">
+                  <option value="all">All catalogs</option>
+                </ds-select>
+                <ds-select label="Results" name="k" value="10">
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="20">20</option>
+                </ds-select>
+              </div>
+            </ds-accordion-section>
+            <!-- main.js removes this section unless the search is by meaning: the accordion does not support hiding one. -->
+            <ds-accordion-section id="tuning" label="Vector tuning">
+              <div class="fields">
+                <ds-select label="Distance metric" name="metric" value="cosine">
+                  <option value="cosine">Cosine</option>
+                  <option value="l2">L2 (straight line)</option>
+                  <option value="inner_product">Inner product (negative)</option>
+                </ds-select>
+                <ds-select label="Vector search method" name="method" value="exact">
+                  <option value="exact">Exact: check every chunk</option>
+                  <option value="hnsw">HNSW: walk the graph</option>
+                </ds-select>
+                <ds-select label="HNSW effort (ef_search)" name="ef_search" hint="Higher finds more true neighbors, slower" value="40" disabled>
+                  <option value="10">10</option>
+                  <option value="20">20</option>
+                  <option value="40">40</option>
+                  <option value="100">100</option>
+                  <option value="200">200</option>
+                </ds-select>
+              </div>
+            </ds-accordion-section>
+            <ds-accordion-section id="corpus" label="What's in the corpus">
+              <div id="corpus-body" aria-live="polite"><p class="muted">Counting documents…</p></div>
+            </ds-accordion-section>
+          </ds-accordion>
+          <p id="tuning-note" class="muted">Vector tuning appears when you search by meaning.</p>
         </div>
-        <section id="corpus" aria-labelledby="corpus-title">
-          <h2 id="corpus-title">What's in the corpus</h2>
-          <div id="corpus-body" aria-live="polite"><p class="muted">Counting documents…</p></div>
-        </section>
       </aside>
     </div>
     <script type="module" src="/src/main.js"></script>

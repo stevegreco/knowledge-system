@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What's in the library</title>
+<meta name="claude:search" content="A plain-language overview of the documents a knowledge base reads: Markdown pages, web pages and PDFs, how each becomes clean text and short passages, and the collections they sit in. Most of the page explains the Open Knowledge Format (OKF), with an annotated concept card, a clickable map of one concept's links, and a worked question that follows a link. An explainer in the style of a library guide.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400..700&family=Source+Sans+3:wght@300..900&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@taproot-ds/tokens@0.3.0/dist/css/base.css">
+<style>
+/* VOICE everyday: a patient library guide for people who don't build software
+   IDEA the library's own guide: what kinds of material it holds, and how its linked index cards work
+   PICTURE files flowing into clean text and cut into cards; then a map of one card and the cards it links to
+   COLOUR Taproot semantic tokens only; brand marks the card in focus and the route being followed
+   TYPE Taproot recipes (Lora headings, Source Sans 3 text) from its base stylesheet
+   LAYOUT title over a three-stage flow; OKF card beside its notes; link map with its card panel; phones stack */
+:root{--surface:var(--ds-semantic-color-background-surface);--sunken:var(--ds-semantic-color-background-sunken);--ink:var(--ds-semantic-color-foreground-default);--soft:var(--ds-semantic-color-foreground-muted);--line:var(--ds-semantic-color-border-subtle);--mark:var(--ds-semantic-color-border-strong);--brand:var(--ds-semantic-color-foreground-brand-default);--brand-bg:var(--ds-semantic-color-background-brand-default);--on-brand:var(--ds-semantic-color-foreground-on-brand);--brand-soft:var(--ds-semantic-color-background-brand-muted);--brand-line:var(--ds-semantic-color-border-brand-muted);--warn:var(--ds-semantic-color-foreground-status-warning-default);--warn-bg:var(--ds-semantic-color-background-status-warning-default);--focus:var(--ds-semantic-color-border-focus);--edge:var(--ds-semantic-border-width) solid var(--line);--r:var(--ds-semantic-radius-surface)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;overflow-x:clip;background:var(--ds-semantic-color-background-default)}
+h1,h2,h3{margin:0;text-wrap:balance}
+p{margin:12px 0 0;max-width:66ch}
+.band{padding-block:clamp(28px,4vw,64px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:auto}
+.hero{background:var(--brand-soft)}
+.tint{background:var(--sunken)}
+.intro{font-size:18px}
+.lead{color:var(--soft)}
+.panel{background:var(--surface);border:var(--edge);border-radius:var(--r);padding:16px}
+.flow{display:grid;grid-template-columns:minmax(0,1.25fr) 28px minmax(0,1fr) 28px minmax(0,1fr);gap:12px;align-items:stretch;margin-top:28px}
+.arr{align-self:center;justify-self:center;width:14px;height:14px;border:solid var(--brand);border-width:3px 3px 0 0;transform:rotate(45deg)}
+.stage h3{font-size:17px}
+.stage>small{display:block;color:var(--soft);margin-top:2px}
+.files{display:grid;gap:10px;margin-top:12px}
+.file{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;background:var(--sunken);border-radius:8px;padding:12px}
+.file svg{width:44px;height:52px;color:var(--brand)}
+.file b{display:block}
+.file span{display:block;font-size:14px;color:var(--soft);margin-top:2px}
+.file em{display:block;font-style:normal;font-size:14px;margin-top:4px}
+.clean{margin-top:12px;background:var(--sunken);border-radius:8px;padding:14px;font-size:15px}
+.clean .h1{font-family:var(--ds-semantic-typography-heading-sm-font-family);font-weight:700;font-size:18px}
+.clean .h2{font-weight:700;margin-top:10px}
+.bar{height:8px;border-radius:4px;background:var(--mark);opacity:.45;margin-top:8px}
+.row{margin-top:10px;font-size:14px;padding:6px 8px;border-left:3px solid var(--brand);background:var(--surface)}
+.note{font-size:14px;color:var(--soft);margin-top:10px}
+.pass{display:grid;gap:10px;margin-top:12px}
+.pc{background:var(--surface);border:1.5px solid var(--brand-line);border-radius:8px;padding:10px 12px}
+.pc b{display:block;font-size:13px;color:var(--brand)}
+.pc .bar{opacity:.3}
+.sample{font-size:13px;color:var(--soft);margin-top:12px}
+.cats{display:grid;gap:14px;margin-top:24px}
+.cat{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 5.5em;gap:16px;align-items:center}
+.cat b{display:block}
+.cat span{display:block;font-size:14px;color:var(--soft)}
+.track{height:28px;background:var(--sunken);border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--brand-bg);border-radius:6px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.bund{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{padding:4px 12px;border-radius:999px;background:var(--surface);border:var(--edge);font-size:14px;white-space:nowrap}
+.anat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;margin-top:28px;align-items:start}
+.idx{background:var(--surface);border:var(--edge);border-top:6px solid var(--brand);border-radius:var(--r);padding:20px;box-shadow:0 2px 0 var(--line)}
+.idx dl{margin:0;display:grid;gap:0}
+.idx dl div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.idx dt{font-weight:700;color:var(--brand)}
+.idx dd{margin:0;font-size:15px}
+.idx .body{margin-top:14px;font-size:15px}
+.idx .body a{color:var(--brand)}
+.why{list-style:none;margin:0;padding:0;display:grid;gap:18px}
+.why b{display:block}
+.why p{margin-top:2px;font-size:15px}
+.explore{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;margin-top:24px;align-items:start}
+.graph{position:relative;height:480px;background:var(--surface);border:var(--edge);border-radius:var(--r)}
+.graph svg{position:absolute;inset:0;width:100%;height:100%}
+.graph line{stroke:var(--mark);stroke-width:1.5}
+.graph line.on{stroke:var(--brand);stroke-width:3}
+.node{position:absolute;transform:translate(-50%,-50%);width:146px;min-height:52px;padding:6px 10px;font:inherit;text-align:left;background:var(--surface);color:var(--ink);border:1.5px solid var(--mark);border-radius:10px;cursor:pointer}
+.node small{display:block;font-size:12px;color:var(--soft);line-height:1.3}
+.node b{display:block;font-size:14px;line-height:1.25}
+.node:hover{border-color:var(--brand)}
+.node[aria-pressed=true]{background:var(--brand-bg);border-color:var(--brand-bg);color:var(--on-brand)}
+.node[aria-pressed=true] small{color:var(--on-brand)}
+.node:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.node.hub{width:170px;border-width:2.5px;border-color:var(--brand)}
+.node .dep{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--warn-bg);color:var(--ink);font-size:11px}
+.graph.flat{height:auto;display:flex;flex-wrap:wrap;gap:8px;padding:12px}
+.graph.flat .node{position:static;transform:none;width:calc(50% - 4px)}
+.graph.flat .hub{width:100%}
+.detail h3{margin-top:8px}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--brand-soft);color:var(--ink);font-size:13px;font-weight:600}
+.badge.warn{background:var(--warn-bg)}
+.detail .lnk{font-size:14px;color:var(--soft);margin-top:12px}
+.steps{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;counter-reset:s}
+.steps li{counter-increment:s;background:var(--surface);border:var(--edge);border-radius:var(--r);padding:16px}
+.steps b{display:flex;align-items:center;gap:8px}
+.steps b::before{content:counter(s);flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand-bg);color:var(--on-brand);font-size:13px}
+.steps p{margin-top:6px;font-size:15px}
+.replaced{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);gap:12px;align-items:center;margin-top:24px;max-width:760px}
+.replaced .panel{padding:14px 16px}
+.replaced .old{opacity:.8;border-style:dashed}
+.replaced small{display:block;color:var(--soft);font-size:13px}
+.walk{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:0;max-width:820px}
+.walk li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:20px;padding:16px 0;border-top:var(--edge)}
+.walk .who{font-weight:700;color:var(--brand)}
+.walk p{margin:0;font-size:16px}
+.walk .card{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:6px;background:var(--surface);border:var(--edge);font-size:14px}
+.gl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 40px;margin:24px 0 0}
+.gl dt{font-weight:700}
+.gl dd{margin:2px 0 0;font-size:15px;color:var(--soft)}
+.foot{font-size:14px;color:var(--soft)}
+@media(max-width:980px){.flow{grid-template-columns:minmax(0,1fr)}.arr{transform:rotate(135deg);margin:2px 0}.explore{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.anat{grid-template-columns:minmax(0,1fr);gap:24px}.cat{grid-template-columns:minmax(0,1fr) 4.5em}.cat .track{grid-column:1/-1;grid-row:2}}
+@media(max-width:600px){.gl{grid-template-columns:minmax(0,1fr)}.walk li{grid-template-columns:minmax(0,1fr);gap:4px}.replaced{grid-template-columns:minmax(0,1fr)}.replaced .arr{transform:rotate(135deg)}.intro{font-size:17px}.idx dl div{grid-template-columns:minmax(0,1fr);gap:2px}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+<div class="in">
+<h1>What's in the library, and how it's filed</h1>
+<p class="intro">The knowledge base reads three kinds of files. Whatever shape a file arrives in, it ends up the same way: clean text with headings, cut into short passages that can each be found on their own.</p>
+<div class="flow">
+<div class="panel stage">
+<h3>Three kinds of files come in</h3>
+<div class="files">
+<div class="file"><svg viewBox="0 0 44 52" aria-hidden="true"><path d="M4 2h26l10 10v38H4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M30 2v10h10" fill="none" stroke="currentColor" stroke-width="2.5"/><text x="9" y="27" font-size="14" font-weight="700" fill="currentColor">#</text><path d="M20 22h14M9 33h25M9 40h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><div><b>Markdown page</b><span>Plain text with light marks, like # for a heading.</span><em>The handbook and all the product docs.</em></div></div>
+<div class="file"><svg viewBox="0 0 44 52" aria-hidden="true"><rect x="2" y="8" width="40" height="36" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2 16h40" stroke="currentColor" stroke-width="2.5"/><circle cx="7" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><rect x="6" y="21" width="8" height="19" rx="1" fill="currentColor" opacity=".3"/><path d="M18 24h20M18 30h20M18 36h13" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><div><b>Web page</b><span>An article wrapped in menus, sidebars and footers.</span><em>The company's legal pages.</em></div></div>
+<div class="file"><svg viewBox="0 0 44 52" aria-hidden="true"><path d="M4 2h36v48H4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M9 10h18" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M9 18h11M9 23h11M9 28h11M9 33h11M24 18h11M24 23h11M24 28h11M24 33h11M9 41h26" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><div><b>PDF</b><span>A printed page: letters placed on paper, with no idea which line is a heading.</span><em>The annual report and a data agreement.</em></div></div>
+</div>
+</div>
+<div class="arr" aria-hidden="true"></div>
+<div class="panel stage">
+<h3>Each becomes clean text</h3>
+<div class="clean">
+<div class="h1">Travel</div>
+<div class="h2">Booking a hotel</div>
+<div class="bar" style="width:92%"></div><div class="bar" style="width:78%"></div><div class="bar" style="width:85%"></div>
+<div class="row">Hotel type: Standard; Limit: per night</div>
+</div>
+<p class="note">Web pages lose their menus. PDF headings are guessed from bold lines. Each table row is rewritten as "column: value", so it still makes sense alone.</p>
+</div>
+<div class="arr" aria-hidden="true"></div>
+<div class="panel stage">
+<h3>Then it's cut into passages</h3>
+<div class="pass">
+<div class="pc"><b>Travel › Booking a hotel</b><div class="bar" style="width:90%"></div><div class="bar" style="width:70%"></div></div>
+<div class="pc"><b>Travel › Booking a hotel</b><div class="bar" style="width:84%"></div><div class="bar" style="width:60%"></div></div>
+<div class="pc"><b>Travel › Expenses</b><div class="bar" style="width:88%"></div><div class="bar" style="width:52%"></div></div>
+</div>
+<p class="note">Cuts fall at headings, about 300 words each, overlapping a little. Every passage carries its trail of headings, so it still says what it's about.</p>
+</div>
+</div>
+<p class="sample">The travel text above is a made-up sample, to show the shape.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>The library has three kinds of collection</h2>
+<p class="lead">Each collection is called a catalog. A search can cover one catalog, several, or all of them. Counts are files in each catalog's folder.</p>
+<div class="cats" id="cats"></div>
+<div class="bund" id="bund" aria-label="The seven OKF bundles"></div>
+</div>
+</section>
+
+<section class="band tint">
+<div class="in">
+<h2>OKF: knowledge filed as linked index cards</h2>
+<p class="intro">Most documents are pages written for reading top to bottom. An OKF bundle (Open Knowledge Format) is different: it's a box of index cards. Each card is about exactly one thing, says what kind of thing it is and where the knowledge came from, and points to the cards it's connected to.</p>
+<div class="anat">
+<div class="idx" aria-label="An example OKF card">
+<dl>
+<div><dt>Type</dt><dd>Mission</dd></div>
+<div><dt>Title</dt><dd>STS-51-L Space Shuttle Challenger Mishap</dd></div>
+<div><dt>Description</dt><dd>January 1986 loss of Challenger 73 seconds into flight, caused by cold-temperature failure of the booster's O-ring seals.</dd></div>
+<div><dt>Status</dt><dd>Stable</dd></div>
+<div><dt>Source</dt><dd>NASA Lessons Learned Information System</dd></div>
+<div><dt>Checked by</dt><dd>A human aerospace safety panel, 31 July 2026</dd></div>
+</dl>
+<div class="body"><b>Links:</b> <a>Field joint</a>, <a>Cold O-rings</a>, <a>Normalization of deviance</a>, <a>Joint redesign</a>, <a>Columbia</a> and 5 more</div>
+</div>
+<ul class="why">
+<li><b>One card, one thing</b><p>A mission, a part, a failure, a fix. Never a page that mixes them, so a search lands on exactly the thing you asked about.</p></li>
+<li><b>The top of the card is a label, not prose</b><p>Type, title, description and status are written in a fixed form at the top of the file, so a program can read them without guessing.</p></li>
+<li><b>Status says whether to trust it</b><p>Stable, draft, or deprecated. A deprecated card can name the card that replaced it.</p></li>
+<li><b>Sources travel with the card</b><p>Every card names where its knowledge came from, so an answer can point past the card to the original.</p></li>
+<li><b>Links make it a web</b><p>The body links to related cards: causes, fixes, similar cases. Following them is how you get from a question to an answer that sits one card away.</p></li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>One card and everything it links to</h2>
+<p class="lead">These are the real links on the Challenger card, from the NASA spaceflight mishaps bundle. Choose a card to read it.</p>
+<div class="explore">
+<div class="graph" id="graph"><svg id="wires" aria-hidden="true"></svg></div>
+<div class="panel detail" id="detail" aria-live="polite"></div>
+</div>
+</div>
+</section>
+
+<section class="band tint">
+<div class="in">
+<h2>How the knowledge base reads a bundle</h2>
+<ol class="steps">
+<li><b>Finds the box</b><p>Any folder with a table of contents (index.md) is a bundle. It becomes its own catalog, named and described by the bundle itself.</p></li>
+<li><b>Keeps only the cards</b><p>Files that say what type of thing they are count as knowledge. The table of contents and the change history are skipped.</p></li>
+<li><b>Cuts cards into passages</b><p>Like any document. Each passage remembers its card's type, status and original sources.</p></li>
+<li><b>Remembers the links</b><p>So an AI assistant can open a whole card and follow its links, not just read the passage a search found.</p></li>
+<li><b>Flags replaced cards</b><p>A deprecated card is marked in every result, with the name of the card that replaced it.</p></li>
+</ol>
+<div class="replaced">
+<div class="panel old"><span class="badge warn">Deprecated</span><h3 style="margin-top:8px;font-size:17px">RFC 2616</h3><small>HTTP/1.1, from 1999</small></div>
+<div class="arr" aria-hidden="true"></div>
+<div class="panel"><span class="badge">Replaced by</span><h3 style="margin-top:8px;font-size:17px">RFC 9110</h3><small>HTTP semantics, current</small></div>
+</div>
+<p class="note">From the internet standards bundle. A question about HTTP still finds the old card, but the answer is told it was replaced, and by what.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>A question that needs a link</h2>
+<p class="lead">Some answers aren't on the card a search finds. They're one link away.</p>
+<ol class="walk">
+<li><span class="who">You ask</span><p>"What changed in the booster design after Challenger?"</p></li>
+<li><span class="who">Search</span><p>The best match is the Challenger card. It describes the accident, not the fix.<br><span class="card">Mission · STS-51-L Challenger</span></p></li>
+<li><span class="who">Open the card</span><p>The assistant opens the whole card and sees its ten links, each with a one-line description.</p></li>
+<li><span class="who">Follow a link</span><p>One link is a Remediation. It opens that card.<br><span class="card">Remediation · Capture-feature tang, third O-ring and joint heaters</span></p></li>
+<li><span class="who">Answer</span><p>A redesigned joint that resists bending, a third O-ring, and heaters that keep the joint at 75 °F, citing both cards and NASA as the original source.</p></li>
+</ol>
+</div>
+</section>
+
+<section class="band tint">
+<div class="in">
+<h2>Words you might hear</h2>
+<dl class="gl">
+<div><dt>Markdown</dt><dd>Plain text with simple marks for headings, lists and links. Easy for people and programs to read.</dd></div>
+<div><dt>HTML</dt><dd>The language of web pages. Most of a page's HTML is menus and layout; only the article is kept.</dd></div>
+<div><dt>PDF</dt><dd>A fixed printed layout. Good for reading, hard for programs, because it records where letters sit, not what they mean.</dd></div>
+<div><dt>Passage</dt><dd>A short piece of one document, about 300 words, with the trail of headings it sits under.</dd></div>
+<div><dt>OKF bundle</dt><dd>A folder of linked concept cards in the Open Knowledge Format, with a table of contents at the top.</dd></div>
+<div><dt>Concept</dt><dd>One card in a bundle: one thing, its type, its status, its sources and its links.</dd></div>
+<div><dt>Front matter</dt><dd>The labelled block at the top of a card that holds its type, title, status and sources.</dd></div>
+<div><dt>Tour</dt><dd>A card that lists other cards in order, like a guided route through the bundle.</dd></div>
+</dl>
+<p class="foot">Some bundles also hold calculations and records of who checked each card. The knowledge base shows those as text; it doesn't run the calculations or change the bundles.</p>
+</div>
+</section>
+
+<script>
+{
+const CATS=[
+  {n:'Company',d:'Handbook, legal pages, annual report',v:615,u:'files'},
+  {n:'GitLab docs',d:'How to use the product',v:1172,u:'files'},
+  {n:'Seven OKF bundles',d:'Linked concept cards',v:233,u:'cards'}];
+const BUND=[['NASA spaceflight mishaps',46],['AI ethics and cybernetics',48],['Earth and body feedback loops',46],['NIST AI risk framework',28],['Classical mythology',26],['Security weaknesses and attacks',20],['Internet standards (RFCs)',19]];
+const max=Math.max(...CATS.map(c=>c.v));
+document.getElementById('cats').innerHTML=CATS.map(c=>`<div class="cat"><div><b>${c.n}</b><span>${c.d}</span></div><div class="track"><i style="width:${(c.v/max*100).toFixed(1)}%"></i></div><div class="num">${c.v.toLocaleString('en-US')} ${c.u}</div></div>`).join('');
+document.getElementById('bund').innerHTML=BUND.map(([n,v])=>`<span class="chip">${n} · ${v}</span>`).join('');
+
+const HUB={id:'hub',type:'Mission',short:'Challenger, 1986',title:'STS-51-L Space Shuttle Challenger Mishap',desc:'January 1986 loss of Challenger 73 seconds into flight, caused by cold-temperature failure of the right booster\'s aft field-joint O-ring seals.',status:'stable'};
+const NODES=[
+  {type:'Subsystem',short:'Booster field joint',title:'Solid Rocket Booster tang-and-clevis field joint and Viton O-rings',desc:'The original two-O-ring steel case joint, which flexed under the ignition pressure spike.',status:'deprecated'},
+  {type:'Failure mode',short:'Cold O-rings',title:'Viton O-ring low-temperature resiliency loss',desc:'At 28 °F the O-ring rubber hardened and couldn\'t seal the widening gap within 600 ms of ignition, letting 3,000 °C gas through.',status:'stable'},
+  {type:'Telemetry',short:'Smoke and plume',title:'STS-51-L black smoke puff and aft booster flame plume',desc:'Tracking cameras showed smoke at the right booster joint at liftoff, then a growing plume after strong high-altitude wind shear.',status:'stable'},
+  {type:'Organizational factor',short:'Normalization of deviance',title:'Normalization of deviance (Vaughan model)',desc:'Repeated problems, such as O-ring erosion on 15 earlier flights, gradually came to be treated as acceptable risk.',status:'stable'},
+  {type:'Organizational factor',short:'Schedule pressure',title:'Operational schedule pressure ("go fever")',desc:'Pressure to meet launch dates shifted the burden from proving it was safe to fly to proving it was unsafe.',status:'stable'},
+  {type:'Organizational factor',short:'Filtered dissent',title:'Communication filtering of dissenting engineering judgments',desc:'Engineers\' objections, like the contractor\'s cold-weather warning the night before, didn\'t reach the people deciding to launch.',status:'stable'},
+  {type:'Remediation',short:'Joint redesign',title:'Redesigned booster joint: capture tang, third O-ring and joint heaters',desc:'After Challenger, the joint got a tang that stops it bending, a third O-ring, and heaters that hold it at 75 °F.',status:'stable'},
+  {type:'Mission',short:'Columbia, 2003',title:'STS-107 Space Shuttle Columbia Mishap',desc:'February 2003 loss of Columbia on reentry, after foam from the fuel tank breached a wing panel at launch.',status:'stable'},
+  {type:'Computation',short:'O-ring analysis',title:'Booster O-ring thermal distress and erosion regression',desc:'An engineering query relating launch temperature to O-ring erosion across shuttle flights. Shown as text here, not run.',status:'stable'},
+  {type:'Tour',short:'Challenger to Columbia',title:'Tour: Normalization of deviance, from Challenger O-rings to Columbia foam',desc:'A guided route through the cards, tracing how survivable warnings became normal until they weren\'t.',status:'stable'}];
+const ALL=[HUB,...NODES];
+const g=document.getElementById('graph'),wires=document.getElementById('wires'),det=document.getElementById('detail');
+let sel=6;
+g.insertAdjacentHTML('beforeend',ALL.map((n,i)=>`<button type="button" class="node${i?'':' hub'}" id="n${i}" data-i="${i}" aria-pressed="false"><small>${n.type}${n.status==='deprecated'?'<span class="dep">deprecated</span>':''}</small><b>${n.short}</b></button>`).join(''));
+const btns=[...g.querySelectorAll('.node')];
+function place(){
+  const W=g.clientWidth,flat=W<640;
+  g.classList.toggle('flat',flat);
+  if(flat){wires.innerHTML='';for(const b of btns){b.style.left='';b.style.top=''}return}
+  const H=480,cx=W/2,cy=H/2,rx=Math.min(W/2-88,360),ry=180;
+  const pts=NODES.map((_,i)=>{const a=(18+36*i-90)*Math.PI/180;return [cx+rx*Math.cos(a),cy+ry*Math.sin(a)]});
+  wires.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  wires.innerHTML=pts.map(([x,y],i)=>`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" class="${sel===i+1?'on':''}"/>`).join('');
+  btns[0].style.left=cx+'px';btns[0].style.top=cy+'px';
+  pts.forEach(([x,y],i)=>{btns[i+1].style.left=x+'px';btns[i+1].style.top=y+'px'});
+}
+function show(i){
+  sel=i;
+  btns.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+  const n=ALL[i],dep=n.status==='deprecated';
+  det.innerHTML=`<span class="badge">${n.type}</span> <span class="badge${dep?' warn':''}">${dep?'Deprecated':'Stable'}</span><h3>${n.title}</h3><p>${n.desc}</p><p class="lnk">${i?'Linked from the Challenger card.':'Links to the ten cards around it.'}${dep?' Deprecated: this joint design was replaced after the accident.':''}</p>`;
+  place();
+}
+for(const b of btns)b.addEventListener('click',()=>show(+b.dataset.i));
+const ro=new ResizeObserver(place);
+ro.observe(g);
+show(sel);
+}
+</script>
+</body>
+</html>
