@@ -28,8 +28,11 @@ _cache: dict[tuple, Projection] = {}
 
 
 def current_projection(conn: psycopg.Connection) -> Projection:
-    """Takes about a second, so it's only recomputed when ingestion has changed the chunks."""
-    version = conn.execute("SELECT max(id), count(*) FROM chunks").fetchone()
+    """Takes about a second, so it's only recomputed after an ingest run, the only thing that changes chunks.
+
+    ingest_runs is tiny, so checking it costs nothing, unlike counting the chunks on every search.
+    """
+    version = conn.execute("SELECT max(id), max(finished_at) FROM ingest_runs").fetchone()
     if version not in _cache:
         _cache.clear()
         _cache[version] = build(conn)

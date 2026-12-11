@@ -8,7 +8,7 @@ import sys
 
 from psycopg.rows import dict_row
 
-from knowledge.search import connect
+from knowledge.db import connect
 
 with connect() as conn:
     conn.row_factory = dict_row

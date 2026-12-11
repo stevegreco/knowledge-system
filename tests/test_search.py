@@ -8,7 +8,7 @@ from pgvector.psycopg import register_vector
 from knowledge.config import DATABASE_URL, SCHEMA_SQL
 from knowledge.corpus import Part, corpus
 from knowledge.retrieve import FREE_MODES, retrieve
-from knowledge.search import METRICS, keyword_search, neighbors, search
+from knowledge.search import METRICS, SEARCH_SQL, configure, keyword_search, neighbors, search
 
 
 ALL = ["everyone", "people"]
@@ -52,6 +52,12 @@ def test_every_metric_ranks_unit_vectors_the_same(conn, metric):
 
 def test_exact_search_never_uses_the_index(conn):
     conn.execute("SET enable_seqscan = off")  # make Postgres prefer the index even for 3 rows
+    # search() only runs EXPLAIN for HNSW, so this checks the plan of exact search directly.
+    params = {"vector": vector(1, 0), "groups": ALL, "catalogs": ["company"], "k": 2}
+    with conn.transaction():
+        configure(conn, exact=True, ef_search=40)
+        plan = "".join(r for (r,) in conn.execute("EXPLAIN " + SEARCH_SQL.format(op="<=>"), params))
+    assert "chunks_embedding_hnsw" not in plan
     assert not search(conn, vector(1, 0), ALL, k=2, exact=True).used_index
     assert search(conn, vector(1, 0), ALL, k=2, exact=False).used_index
     assert not search(conn, vector(1, 0), ALL, k=2, exact=False, metric="l2").used_index

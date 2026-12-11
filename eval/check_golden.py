@@ -11,7 +11,7 @@ from functools import cache
 
 from golden import load_questions, squash
 
-from knowledge.config import CATALOGS
+from knowledge.catalogs import CATALOGS
 from knowledge.parse import parse
 
 @cache

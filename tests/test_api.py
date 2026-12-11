@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from knowledge.api import SearchRequest, get_catalogs
-from knowledge.config import ALL_CATALOGS
+from knowledge.catalogs import ALL_CATALOGS
 
 
 def test_a_search_covers_every_catalog_unless_told_otherwise():

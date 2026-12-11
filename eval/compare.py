@@ -18,11 +18,12 @@ from statistics import median
 from golden import load_questions
 from retrieval import K, found, is_document, is_passage
 
-from knowledge.config import CANDIDATES, EMBEDDING_MODEL, HELPER_MODEL, REWRITES, ROOT, RRF_K, USERS
+from knowledge.config import CANDIDATES, EF_SEARCH, EMBEDDING_MODEL, EXACT_SEARCH, HELPER_MODEL, REWRITES, ROOT, RRF_K, USERS
 from knowledge.embed import embed_query
 from knowledge.rerank import rerank
 from knowledge.retrieve import CLAUDE_MODES, FREE_MODES, retrieve
-from knowledge.search import SearchResult, connect
+from knowledge.db import connect
+from knowledge.search import SearchResult
 from knowledge.usage import track
 
 DEPTHS = (K, 10, CANDIDATES)
@@ -68,7 +69,7 @@ everything = range(len(questions))
 lines = [
     "# Retrieval modes compared",
     "",
-    f"{len(questions)} questions over {' and '.join(CATALOGS)}, `{EMBEDDING_MODEL}`, exact cosine search, Postgres full text matching any word, "
+    f"{len(questions)} questions over {' and '.join(CATALOGS)}, `{EMBEDDING_MODEL}`, {'exact' if EXACT_SEARCH else f'HNSW (ef_search={EF_SEARCH})'} cosine search, Postgres full text matching any word, "
     f"fused with RRF (k={RRF_K}, {CANDIDATES} candidates from each)."
     + (f" `{HELPER_MODEL}` writes {REWRITES} rewrites and picks the best {PICKED} of {CANDIDATES}." if "rerank" in MODES else "")
     + f" Embedding a question took {median(embed_ms):.0f} ms (median).",

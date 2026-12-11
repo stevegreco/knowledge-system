@@ -20,10 +20,12 @@ from golden import load_questions, squash
 from mcp import Client
 
 from knowledge import mcp_server
-from knowledge.config import API_URL, CATALOGS, ROOT, USERS
+from knowledge.catalogs import CATALOGS
+from knowledge.config import API_URL, ROOT, USERS
 from knowledge.embed import embed_query
 from knowledge.ingest import access_groups
-from knowledge.search import Hit, connect, neighbors
+from knowledge.db import connect
+from knowledge.search import Hit, neighbors
 
 K = 10
 WAYS = {
@@ -117,4 +119,4 @@ text = "\n".join(report) + "\n"
 (ROOT / "eval/results/leakage.md").write_text(text)
 print(text)
 if leaks or logged != asked:
-    raise SystemExit("FAILED")
+    raise SystemExit(f"FAILED: {leaks} leaks, {logged} of {asked} requests logged.")

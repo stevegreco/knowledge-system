@@ -220,7 +220,7 @@ To delete the database and start over, run `docker compose down -v`, then `make 
 
 | What changed | Run |
 | --- | --- |
-| Corpus files, `sql/schema.sql`, or a catalog's access rules in `config.py` | `make ingest` |
+| Corpus files, `sql/schema.sql`, or a catalog's access rules in `catalogs.py` | `make ingest` |
 | Chunking, parsing, a catalog's cleanup rules, or the embedding model | `uv run ingest --force` |
 | `.env` | Restart the API |
 
@@ -228,7 +228,7 @@ Both load every catalog. To load one, use `uv run ingest --catalog company`, wit
 
 `make corpus` updates the corpus to the latest handbook and the latest fixes to the product docs. To move to another GitLab version, change `BRANCH` in [scripts/download_gitlab_docs.sh](scripts/download_gitlab_docs.sh) and the version in the catalog's description. That can change eval results, so compare runs on the same corpus.
 
-Most settings are in [src/knowledge/config.py](src/knowledge/config.py). An embedding model with a vector length other than 384 needs its own database.
+Most settings are in [src/knowledge/config.py](src/knowledge/config.py), and the catalogs with their access and cleanup rules in [src/knowledge/catalogs.py](src/knowledge/catalogs.py). An embedding model with a vector length other than 384 needs its own database.
 
 ### Switch to a hosted embedding model
 
@@ -247,6 +247,27 @@ docker compose exec db createdb -U knowledge knowledge_voyage
 To switch back, restore both settings and restart the API. With only one of the two changed, search and ingest stop with an error.
 
 Every chunk and every question goes to Voyage, including restricted documents. MongoDB can use that data for training unless you turn it off in the Atlas organization settings. The usage report and the question log are kept per database, so add up both for the month's total.
+
+### Verify a change
+
+Every check here is free: no Claude calls. Before a change, record what search returns; after it, check everything:
+
+```bash
+make snapshot
+```
+
+```bash
+make verify
+```
+
+`make verify` runs, in about 3 minutes:
+
+1. A syntax check of every Python file, then the tests, including one that checks a fresh database comes out the same as the one in use
+2. The golden questions' quotes against the parsed corpus, for both question sets
+3. `eval/snapshot.py check`: every golden question, in each free mode, as two users, through the code and through the API, must return exactly the chunks it did at `make snapshot`
+4. `eval/leakage.py`: no test user gets a restricted chunk through the API, the MCP server, the map, or neighbors, and every request is logged
+
+It starts its own API on port 8001, so `make dev` can keep running. A refactor should pass as is. A change meant to alter rankings, such as a retrieval setting, will change the chunks: run `make verify LOOSE=--loose`, which only fails if a question lost a passage hit, then measure it with `eval/compare.py` and `make snapshot` again. Re-ingesting gives chunks new ids, so run `make snapshot` after `make ingest` too.
 
 ### Explore and evaluate
 
@@ -311,7 +332,7 @@ When testing with golden questions, tell the agent to use only the knowledge too
 - [x] **Focus:** embeddings and vector storage and search get the most depth, so they have their own step.
 - [x] **Grading:** by hand first. LLM-as-judge stays a stretch experiment.
 - [x] **Python tooling:** `uv`.
-- [x] **Catalogs:** `company` for the handbook, legal pages, and annual report, and `gitlab-docs` for the product. Another product later gets its own catalog. They are defined in `CATALOGS` in `config.py`. A catalog says what to search, and access groups say what a user may see, so choosing a catalog never grants access. All catalogs share the same tables, because separate ones make searching across them harder.
+- [x] **Catalogs:** `company` for the handbook, legal pages, and annual report, and `gitlab-docs` for the product. Another product later gets its own catalog. They are defined in `CATALOGS` in `catalogs.py`. A catalog says what to search, and access groups say what a user may see, so choosing a catalog never grants access. All catalogs share the same tables, because separate ones make searching across them harder.
 - [x] **Product docs slice:** the `user`, `ci`, `security`, and `subscriptions` folders of `doc/` in the [GitLab repo](https://gitlab.com/gitlab-org/gitlab) (about 1,150 pages and 15,000 chunks; CC BY-SA 4.0). Downloaded as one archive per folder with `scripts/download_gitlab_docs.sh`, because GitLab often refuses to clone a repo this large. Pinned to a release branch, now 19.6, because the main branch describes unreleased features. The full docs are about 52,000 chunks, and two GraphQL reference pages make up 6,350 of them.
 - [x] **OKF bundles:** the enterprise plans 50 to 100 knowledge bundles in the [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format), so v5 makes each bundle a catalog. OKF packages knowledge but leaves finding it to the agent, which stops working at that many bundles. The stand-in is the seven bundles in [ghchinoy/okf-bundles](https://github.com/ghchinoy/okf-bundles) (CC0), pinned to one commit and downloaded with `scripts/download_okf_bundles.sh` into `data/raw/okf/`.
 

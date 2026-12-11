@@ -13,16 +13,18 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field, StringConstraints
 
-from knowledge.answer import Answer, answer
-from knowledge.claude import AnswerError
-from knowledge.config import ALL_CATALOGS, ANSWER_MODE, CATALOGS, EF_SEARCH, RETRIEVAL_MODE, TOP_K, USERS
+from knowledge.answer import Answer
+from knowledge.catalogs import ALL_CATALOGS, CATALOGS
+from knowledge.claude import ServiceError
+from knowledge.config import ANSWER_MODE, EF_SEARCH, RETRIEVAL_MODE, TOP_K, USERS
 from knowledge.corpus import Corpus, corpus
 from knowledge.embed import embed_query
+from knowledge.pipeline import Found, answer_from, find, logged
 from knowledge.projection import current_projection
 from knowledge.query_log import log_query
-from knowledge.retrieve import retrieve
-from knowledge.search import Hit, SearchResult, connect, neighbors, search
-from knowledge.usage import calls, report, track
+from knowledge.db import connect
+from knowledge.search import Hit, search
+from knowledge.usage import calls, report
 
 
 @asynccontextmanager
@@ -100,33 +102,22 @@ class MapResponse(BaseModel):
     points: list[tuple[float, float]]
 
 
-def run_search(
-    conn, request: SearchRequest, mode: str, groups: list[str], with_neighbors: bool
-) -> tuple[SearchResult, SearchResponse]:
-    started = time.perf_counter()
-    vector = embed_query(request.question)
-    embed_ms = (time.perf_counter() - started) * 1000
-    catalogs, missed = request.catalogs, []
-    if mode == "vector":
-        exact = request.method == "exact"
-        result = search(conn, vector, groups, request.k, request.metric, exact, request.ef_search, catalogs=catalogs)
-        if not exact:
-            found = {h.chunk_id for h in result.hits}
-            truth = search(conn, vector, groups, request.k, request.metric, exact=True, catalogs=catalogs).hits
-            missed = [h for h in truth if h.chunk_id not in found]
-    else:
-        result = retrieve(conn, request.question, vector, mode, groups, request.k, catalogs=catalogs)
-    if with_neighbors:
-        result.hits += neighbors(conn, vector, groups, result.hits, catalogs=catalogs)
-    return result, SearchResponse(
+def search_response(conn, request: SearchRequest, mode: str, found: Found, groups: list[str]) -> SearchResponse:
+    result, missed = found.result, []
+    if mode == "vector" and request.method == "hnsw":
+        # The true neighbors, for the lab to show what the index missed
+        hits = {h.chunk_id for h in result.hits}
+        truth = search(conn, found.vector, groups, request.k, request.metric, catalogs=request.catalogs).hits
+        missed = [h for h in truth if h.chunk_id not in hits]
+    return SearchResponse(
         hits=result.hits,
         used_index=result.used_index,
-        embed_ms=embed_ms,
+        embed_ms=found.embed_ms,
         search_ms=result.milliseconds,
         missed=missed,
         rewrites=result.rewrites,
         claude_ms=result.claude_ms,
-        position=tuple(current_projection(conn).project(vector).tolist()),
+        position=tuple(current_projection(conn).project(found.vector).tolist()),
     )
 
 
@@ -143,30 +134,21 @@ def post_query(request: SearchRequest, asker: WhoAsks) -> QueryResponse:
 
 
 def handle(request: SearchRequest, asker: Asker, mode: str, with_answer: bool) -> SearchResponse | QueryResponse:
-    """Both endpoints go through here, so neither can skip the filter or the log."""
-    entry = dict(
-        username=asker.username, caller=asker.caller, question=request.question, mode=mode, catalogs=request.catalogs
-    )
-    with connect() as conn, track(asker.caller) as trace:
-        entry["trace"] = trace
-        try:
-            started = time.perf_counter()
-            found, response = run_search(conn, request, mode, asker.groups, with_neighbors=with_answer)
-            searched = time.perf_counter()
-            entry |= dict(found=found, search_ms=(searched - started) * 1000)
-            response.calls = [Call(**call) for call in calls(conn, trace)]
-            if with_answer:
-                result = answer(request.question, found.hits, catalogs=request.catalogs)
-                answer_ms = (time.perf_counter() - searched) * 1000
-                entry |= dict(answer=result, answer_ms=answer_ms)
-                response = QueryResponse(
-                    answer=result, answer_ms=answer_ms, search=response, calls=calls(conn, trace)
-                )
-        except AnswerError as error:
-            log_query(conn, **entry, error=str(error))
-            raise HTTPException(502, str(error)) from error
-        log_query(conn, **entry)
-    return response
+    """Both endpoints go through here, and here through the pipeline, so neither can skip the filter or the log."""
+    lab = dict(metric=request.metric, exact=request.method == "exact", ef_search=request.ef_search) if mode == "vector" else {}
+    try:
+        with connect() as conn, logged(conn, asker.username, asker.caller, request.question, mode, request.catalogs) as entry:
+            found = find(conn, request.question, asker.groups, mode, request.k, catalogs=request.catalogs,
+                         with_neighbors=with_answer, entry=entry, **lab)
+            response = search_response(conn, request, mode, found, asker.groups)
+            response.calls = [Call(**call) for call in calls(conn, entry["trace"])]
+            if not with_answer:
+                return response
+            result = answer_from(request.question, found.result.hits, catalogs=request.catalogs, entry=entry)
+            return QueryResponse(answer=result, answer_ms=entry["answer_ms"], search=response,
+                                 calls=calls(conn, entry["trace"]))
+    except ServiceError as error:
+        raise HTTPException(502, str(error)) from error
 
 
 @app.get("/map")

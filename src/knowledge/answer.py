@@ -7,7 +7,8 @@ import anthropic
 from pydantic import BaseModel
 
 from knowledge.claude import ask_claude
-from knowledge.config import ALL_CATALOGS, ANSWER_EFFORT, CLAUDE_MODEL, describe
+from knowledge.catalogs import ALL_CATALOGS, describe
+from knowledge.config import ANSWER_EFFORT, CLAUDE_MODEL
 from knowledge.search import Hit
 
 SYSTEM = """\

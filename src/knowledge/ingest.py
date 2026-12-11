@@ -16,7 +16,8 @@ from pgvector.psycopg import register_vector
 from psycopg.types.json import Jsonb
 
 from knowledge.chunk import chunk_document
-from knowledge.config import CATALOGS, DATABASE_URL, EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, SCHEMA_SQL, Catalog
+from knowledge.catalogs import CATALOGS, Catalog
+from knowledge.config import DATABASE_URL, EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, SCHEMA_SQL
 from knowledge.embed import embed_passages
 from knowledge.parse import concept_links, concept_metadata, is_concept, is_redirect, parse
 from knowledge.usage import track
@@ -45,11 +46,11 @@ def ingest(conn: psycopg.Connection, catalog: Catalog, force: bool = False) -> d
     run_id = conn.execute("INSERT INTO ingest_runs (catalog) VALUES (%s) RETURNING id", (catalog.name,)).fetchone()[0]
     counts = dict(seen=len(files), skipped=0, updated=0, deleted=0, failed=0)
     errors = []
+    uris = [p.relative_to(catalog.folder).as_posix() for p in files]
+    relabel(conn, catalog, uris)  # before anything can skip or fail: access can change when the text does not
 
-    for path in files:
-        uri = path.relative_to(catalog.folder).as_posix()
+    for path, uri in zip(files, uris):
         try:
-            relabel(conn, catalog, uri)  # before anything can skip or fail: access can change when the text does not
             content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
             if known.get(uri) == content_hash and not force:
                 counts["skipped"] += 1
@@ -62,7 +63,6 @@ def ingest(conn: psycopg.Connection, catalog: Catalog, force: bool = False) -> d
             counts["failed"] += 1
             errors.append({"source_uri": uri, "error": f"{type(error).__name__}: {error}"})
 
-    uris = [p.relative_to(catalog.folder).as_posix() for p in files]
     # Without the catalog, "not in this folder" would include every document of every other catalog.
     # Chunks go too, through ON DELETE CASCADE.
     counts["deleted"] = conn.execute(
@@ -100,21 +100,22 @@ def access_groups(catalog: Catalog, uri: str) -> list[str]:
     return next((groups for prefix, groups in catalog.access_rules.items() if uri.startswith(prefix)), ["everyone"])
 
 
-def relabel(conn: psycopg.Connection, catalog: Catalog, uri: str) -> None:
-    """Apply the current access rules to a document that is already stored."""
-    values = {"groups": access_groups(catalog, uri), "catalog": catalog.name, "uri": uri}
+# One statement per table for the whole catalog, rather than two per file. Groups travel as text joined by
+# commas, because Postgres arrays of arrays must all be the same length.
+RELABEL_SQL = """
+    WITH rules (uri, groups) AS (SELECT u, string_to_array(g, ',') FROM unnest(%(uris)s::text[], %(groups)s::text[]) AS r (u, g))
+    UPDATE {table} SET access_groups = rules.groups
+    FROM documents d JOIN rules ON rules.uri = d.source_uri
+    WHERE d.catalog = %(catalog)s AND {match} AND {table}.access_groups <> rules.groups
+"""
+
+
+def relabel(conn: psycopg.Connection, catalog: Catalog, uris: list[str]) -> None:
+    """Apply the current access rules to the documents that are already stored."""
+    values = {"catalog": catalog.name, "uris": uris, "groups": [",".join(access_groups(catalog, u)) for u in uris]}
     with conn.transaction():
-        conn.execute(
-            """UPDATE documents SET access_groups = %(groups)s
-               WHERE catalog = %(catalog)s AND source_uri = %(uri)s AND access_groups <> %(groups)s""",
-            values,
-        )
-        conn.execute(
-            """UPDATE chunks c SET access_groups = %(groups)s FROM documents d
-               WHERE d.id = c.document_id AND d.catalog = %(catalog)s AND d.source_uri = %(uri)s
-                 AND c.access_groups <> %(groups)s""",
-            values,
-        )
+        conn.execute(RELABEL_SQL.format(table="chunks", match="chunks.document_id = d.id"), values)
+        conn.execute(RELABEL_SQL.format(table="documents", match="documents.id = d.id"), values)
 
 
 def store(conn: psycopg.Connection, catalog: Catalog, path: Path, uri: str, content_hash: str) -> None:

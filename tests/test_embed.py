@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from knowledge import embed
-from knowledge.claude import AnswerError
+from knowledge.claude import ServiceError
 
 
 @pytest.fixture
@@ -38,6 +38,6 @@ def test_a_question_is_sent_as_a_query_without_the_bge_prefix(requests):
 
 def test_a_refusal_is_recorded_and_fit_to_show(requests, recorded, monkeypatch):
     monkeypatch.setattr(embed.httpx2, "post", lambda *_, **__: httpx2.Response(429, text="Slow down."))
-    with pytest.raises(AnswerError, match="429.*Slow down"):
+    with pytest.raises(ServiceError, match="429.*Slow down"):
         embed.embed_query("Why?")
     assert recorded[0][1] == {"error": "HTTP 429"}

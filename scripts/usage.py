@@ -6,7 +6,7 @@ Run with: uv run python scripts/usage.py            # this month
 
 import sys
 
-from knowledge.search import connect
+from knowledge.db import connect
 from knowledge.usage import report
 
 

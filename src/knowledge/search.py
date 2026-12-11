@@ -5,9 +5,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import psycopg
-from pgvector.psycopg import register_vector
 
-from knowledge.config import ALL_CATALOGS, DATABASE_URL, EF_SEARCH, EMBEDDING_MODEL, NEIGHBORS, TOP_K
+from knowledge.catalogs import ALL_CATALOGS
+from knowledge.config import EF_SEARCH, EXACT_SEARCH, NEIGHBORS, TOP_K
 
 # pgvector's distance operators. Smaller always means closer.
 METRICS = {
@@ -16,17 +16,22 @@ METRICS = {
     "inner_product": "<#>",  # the negative inner product, so that smaller is still closer
 }
 
+# The columns of a Hit, in the order of its fields. c is the chunk, d its document.
+def hit_columns(distance: str) -> str:
+    return f"""c.id, {distance}, c.catalog, d.source_uri, d.title, d.doc_type, c.section_path, c.text,
+           (c.metadata->>'legacy')::boolean, c.metadata->'concept', c.access_groups"""
+
+
 # The inner query finds the neighbors. Joining afterwards keeps it simple enough to use the index.
 # && means "have a group in common". It sits next to LIMIT on purpose: filtering the finished top 10
 # in Python would return fewer than 10, and one forgotten filter would leak.
 # The catalog filter only narrows what is searched. It's joined with AND, so it can never add a chunk
 # that the groups hide.
-SEARCH_SQL = """
-    SELECT c.id, c.distance, c.catalog, d.source_uri, d.title, d.doc_type, c.section_path, c.text,
-           (c.metadata->>'legacy')::boolean, c.metadata->'concept', c.access_groups
-    FROM (SELECT *, embedding {op} %(vector)s AS distance
+SEARCH_SQL = f"""
+    SELECT {hit_columns("c.distance")}
+    FROM (SELECT *, embedding {{op}} %(vector)s AS distance
           FROM chunks WHERE access_groups && %(groups)s AND catalog = ANY(%(catalogs)s)
-          ORDER BY embedding {op} %(vector)s LIMIT %(k)s) c
+          ORDER BY embedding {{op}} %(vector)s LIMIT %(k)s) c
     JOIN documents d ON d.id = c.document_id
     ORDER BY c.distance, c.id
 """
@@ -34,10 +39,9 @@ SEARCH_SQL = """
 # plainto_tsquery joins the words with & (all of them must match), which finds nothing for most
 # full questions. Swapping in | matches any word, and ts_rank puts chunks with more of them first.
 # Unlike BM25, ts_rank doesn't know that "2703" is a rarer word than "order".
-KEYWORD_SQL = """
+KEYWORD_SQL = f"""
     WITH q AS (SELECT replace(plainto_tsquery('english', %(question)s)::text, '&', '|')::tsquery AS words)
-    SELECT c.id, c.embedding <=> %(vector)s, c.catalog, d.source_uri, d.title, d.doc_type, c.section_path, c.text,
-           (c.metadata->>'legacy')::boolean, c.metadata->'concept', c.access_groups
+    SELECT {hit_columns("c.embedding <=> %(vector)s")}
     FROM q, chunks c JOIN documents d ON d.id = c.document_id
     WHERE c.tsv @@ q.words AND c.access_groups && %(groups)s AND c.catalog = ANY(%(catalogs)s)
     ORDER BY ts_rank(c.tsv, q.words) DESC, c.id
@@ -46,16 +50,16 @@ KEYWORD_SQL = """
 
 # A long section is split into several chunks, and a rule can sit in a half that doesn't look like
 # the question. The same filters apply here: this is one more way to reach a chunk.
-NEIGHBOR_SQL = """
-    SELECT DISTINCT n.id, n.embedding <=> %(vector)s, n.catalog, d.source_uri, d.title, d.doc_type, n.section_path, n.text,
-           (n.metadata->>'legacy')::boolean, n.metadata->'concept', n.access_groups, true
-    FROM chunks c
-    JOIN chunks n ON n.document_id = c.document_id AND n.section_path = c.section_path
-                 AND abs(n.chunk_index - c.chunk_index) <= %(distance)s
-    JOIN documents d ON d.id = n.document_id
-    WHERE c.id = ANY(%(ids)s) AND n.id <> ALL(%(ids)s)
-      AND n.access_groups && %(groups)s AND n.catalog = ANY(%(catalogs)s)
-    ORDER BY n.id
+# f is a chunk that was found, c a neighbor of it.
+NEIGHBOR_SQL = f"""
+    SELECT DISTINCT {hit_columns("c.embedding <=> %(vector)s")}, true
+    FROM chunks f
+    JOIN chunks c ON c.document_id = f.document_id AND c.section_path = f.section_path
+                 AND abs(c.chunk_index - f.chunk_index) <= %(distance)s
+    JOIN documents d ON d.id = c.document_id
+    WHERE f.id = ANY(%(ids)s) AND c.id <> ALL(%(ids)s)
+      AND c.access_groups && %(groups)s AND c.catalog = ANY(%(catalogs)s)
+    ORDER BY c.id
 """
 
 
@@ -85,38 +89,30 @@ class SearchResult:
     claude_ms: float = 0  # time spent rewriting and reranking
 
 
-def connect() -> psycopg.Connection:
-    conn = psycopg.connect(DATABASE_URL, autocommit=True)
-    register_vector(conn)
-    # Looks for any chunk from another model, because `ingest --catalog X --force` re-embeds only one catalog.
-    other = conn.execute("SELECT embedding_model FROM chunks WHERE embedding_model <> %s LIMIT 1", (EMBEDDING_MODEL,)).fetchone()
-    if other:
-        conn.close()
-        raise RuntimeError(f"Some stored vectors came from {other[0]}, but questions use {EMBEDDING_MODEL}.")
-    return conn
-
-
 def search(
     conn: psycopg.Connection,
     vector: np.ndarray,
     groups: list[str],  # no default, so no caller can forget it
     k: int = TOP_K,
     metric: str = "cosine",
-    exact: bool = True,  # about 55 ms for 23,000 chunks, so HNSW is opt-in for now
-    ef_search: int = EF_SEARCH,
+    exact: bool | None = None,  # None: EXACT_SEARCH
+    ef_search: int | None = None,  # None: EF_SEARCH
     *,  # by name only, here and below: groups is a list of strings too, and swapping the two would be easy
     catalogs: list[str] = ALL_CATALOGS,
 ) -> SearchResult:
+    exact = EXACT_SEARCH if exact is None else exact
+    ef_search = EF_SEARCH if ef_search is None else ef_search
     sql = SEARCH_SQL.format(op=METRICS[metric])
     params = {"vector": vector, "groups": groups, "catalogs": catalogs, "k": k}
     with conn.transaction():
         configure(conn, exact, ef_search)
-        plan = "\n".join(line for (line,) in conn.execute("EXPLAIN " + sql, params))
+        # Exact search turns index scans off, so only a request for HNSW needs to ask Postgres what it did.
+        used_index = not exact and "chunks_embedding_hnsw" in "".join(r for (r,) in conn.execute("EXPLAIN " + sql, params))
         started = time.perf_counter()
         # prepare=False: a prepared query can keep an old plan, and so ignore the settings above.
         rows = conn.execute(sql, params, prepare=False).fetchall()
         elapsed = (time.perf_counter() - started) * 1000
-    return SearchResult([Hit(*row) for row in rows], "chunks_embedding_hnsw" in plan, elapsed)
+    return SearchResult([Hit(*row) for row in rows], used_index, elapsed)
 
 
 def keyword_search(

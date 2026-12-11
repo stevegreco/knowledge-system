@@ -19,7 +19,7 @@ from knowledge.embed import embed_query
 from knowledge.rerank import rerank
 from knowledge.retrieve import retrieve
 from knowledge.rewrite import rewrite
-from knowledge.search import connect
+from knowledge.db import connect
 from knowledge.usage import cost, track
 
 QUESTION = "Is there a cap on vacation days?"

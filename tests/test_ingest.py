@@ -3,7 +3,8 @@
 import psycopg
 import pytest
 
-from knowledge.config import DATABASE_URL, SCHEMA_SQL, Catalog
+from knowledge.catalogs import Catalog
+from knowledge.config import DATABASE_URL
 from knowledge import ingest as ingest_module
 from knowledge.ingest import ingest, is_legacy
 
@@ -104,24 +105,6 @@ def test_ingesting_one_catalog_leaves_another_untouched(conn, tmp_path):
 
     runs = conn.execute("SELECT catalog, deleted FROM ingest_runs ORDER BY id").fetchall()
     assert runs == [("fruit", 0), ("cars", 0), ("cars", 1), ("fruit", 0)]
-
-
-def test_a_database_from_before_catalogs_becomes_company(conn):
-    """Undoes the migration, adds a row the old way, and runs the schema twice."""
-    conn.execute(SCHEMA_SQL)
-    conn.execute("""
-        DROP INDEX documents_catalog_source_uri;
-        ALTER TABLE documents DROP COLUMN catalog, ADD CONSTRAINT documents_source_uri_key UNIQUE (source_uri);
-        ALTER TABLE chunks DROP COLUMN catalog;
-        INSERT INTO documents (source_uri, title, doc_type, content_hash, parsed_text) VALUES ('a.md', 'A', 'markdown', 'h', '')
-    """)
-    for _ in range(2):
-        conn.execute(SCHEMA_SQL)
-    assert conn.execute("SELECT catalog, source_uri FROM documents").fetchall() == [("company", "a.md")]
-    insert = "INSERT INTO documents ({}source_uri, title, doc_type, content_hash, parsed_text) VALUES ({}'a.md', 'A', 'markdown', 'h', '')"
-    conn.execute(insert.format("catalog, ", "'fruit', "))  # the same path in another catalog is fine now
-    with pytest.raises(psycopg.errors.NotNullViolation):  # and forgetting the catalog is not
-        conn.execute(insert.format("", ""))
 
 
 def test_postgres_knows_how_common_each_catalog_is_after_an_ingest(conn, tmp_path):

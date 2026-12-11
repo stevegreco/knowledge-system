@@ -8,9 +8,11 @@ nearest chunks (from exact search) that HNSW also found.
 import json
 from statistics import mean, median
 
-from knowledge.config import ALL_CATALOGS, ROOT, USERS
+from knowledge.catalogs import ALL_CATALOGS
+from knowledge.config import ROOT, USERS
 from knowledge.embed import embed_query
-from knowledge.search import METRICS, SEARCH_SQL, configure, connect, search
+from knowledge.db import connect
+from knowledge.search import METRICS, SEARCH_SQL, configure, search
 
 K = 10
 REPEATS = 5

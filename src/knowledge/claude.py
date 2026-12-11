@@ -12,8 +12,8 @@ from pydantic import BaseModel, ValidationError
 from knowledge import usage
 
 
-class AnswerError(Exception):
-    """Claude could not be reached or gave no usable reply. The message is fit to show a person."""
+class ServiceError(Exception):
+    """Claude or Voyage could not be reached or gave no usable reply. The message is fit to show a person."""
 
 
 def ask_claude(
@@ -43,20 +43,20 @@ def ask_claude(
     except (anthropic.APIError, TypeError) as error:
         usage.record(purpose, model, effort, elapsed(), error=type(error).__name__)
         if isinstance(error, anthropic.AuthenticationError):
-            raise AnswerError("The Claude API rejected the credentials. Check ANTHROPIC_API_KEY in .env.") from error
+            raise ServiceError("The Claude API rejected the credentials. Check ANTHROPIC_API_KEY in .env.") from error
         if isinstance(error, anthropic.APIStatusError):
-            raise AnswerError(f"The Claude API returned an error ({error.status_code}): {error.message}") from error
+            raise ServiceError(f"The Claude API returned an error ({error.status_code}): {error.message}") from error
         if isinstance(error, anthropic.APIConnectionError):
-            raise AnswerError("The Claude API could not be reached.") from error
+            raise ServiceError("The Claude API could not be reached.") from error
         if isinstance(error, TypeError) and "authentication" in str(error):
-            raise AnswerError("No Claude API credentials found. Add ANTHROPIC_API_KEY to .env.") from error
+            raise ServiceError("No Claude API credentials found. Add ANTHROPIC_API_KEY to .env.") from error
         raise
 
     usage.record(purpose, model, effort, elapsed(), response)
     if response.stop_reason != "end_turn":  # cut off, or stopped by a safety filter
-        raise AnswerError(f"Claude gave no complete answer (stop reason: {response.stop_reason}).")
+        raise ServiceError(f"Claude gave no complete answer (stop reason: {response.stop_reason}).")
     try:
         reply = shape.model_validate_json("".join(block.text for block in response.content if block.type == "text"))
     except ValidationError as error:
-        raise AnswerError("Claude's reply did not have the expected shape.") from error
+        raise ServiceError("Claude's reply did not have the expected shape.") from error
     return reply, response.usage

@@ -24,11 +24,11 @@ from golden import load_questions
 from retrieval import found, is_document, is_passage
 
 from knowledge.answer import answer
-from knowledge.claude import AnswerError
+from knowledge.claude import ServiceError
 from knowledge.config import ANSWER_EFFORT, ANSWER_MODE, CLAUDE_MODEL, EMBEDDING_MODEL, NEIGHBORS, PRICES, ROOT, TOP_K, USERS
-from knowledge.embed import embed_query
-from knowledge.retrieve import retrieve
-from knowledge.search import Hit, connect, neighbors
+from knowledge.pipeline import find
+from knowledge.db import connect
+from knowledge.search import Hit
 from knowledge.usage import track
 
 
@@ -68,9 +68,7 @@ def run(path: Path, model: str, effort: str, chunks_from: str | None) -> None:
                 if saved:
                     hits = load_chunks(conn, saved[q["id"]])
                 else:
-                    vector, groups = embed_query(q["question"]), USERS["executive"]
-                    hits = retrieve(conn, q["question"], vector, ANSWER_MODE, groups, TOP_K).hits
-                    hits += neighbors(conn, vector, groups, hits)
+                    hits = find(conn, q["question"], USERS["executive"], ANSWER_MODE, with_neighbors=True).result.hits
                 started = time.perf_counter()
                 result = answer(q["question"], hits, model=model, effort=effort)
             has_sources = q["type"] != "no-answer"
@@ -197,7 +195,7 @@ if __name__ == "__main__":
     if args.command == "run":
         try:
             run(path, args.model, args.effort, args.chunks_from)
-        except AnswerError as error:
+        except ServiceError as error:
             raise SystemExit(f"{error} Run the same command again to continue.")
     elif args.command == "grade":
         grade(path)

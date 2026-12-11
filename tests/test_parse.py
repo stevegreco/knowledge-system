@@ -1,4 +1,4 @@
-from knowledge.config import CATALOGS
+from knowledge.catalogs import CATALOGS
 from knowledge.parse import concept_links, concept_metadata, parse
 
 
@@ -70,3 +70,13 @@ def test_okf_links_resolve_from_the_root_or_the_file_and_skip_the_web(tmp_path):
         "- [nasa](https://nasa.gov/x.md)\n- [[wiki]]\n- [self](challenger.md)\n- [out](../../outside.md)\n"
     )
     assert concept_links(page, tmp_path) == ["subsystems/joint.md", "missions/columbia.md"]
+
+
+def test_front_matter_is_yaml_and_empty_when_missing():
+    from knowledge.catalogs import front_matter
+
+    assert front_matter('---\ntitle: "Zeus: king"\ntype: deity\nsources:\n  - resource: x\n---\nBody') == {
+        "title": "Zeus: king", "type": "deity", "sources": [{"resource": "x"}]
+    }
+    assert front_matter("# No front matter\n---\ntype: x\n---\n") == {}
+    assert front_matter("---\n---\n") == {}

@@ -4,7 +4,7 @@ import pytest
 from conftest import claude_saying
 
 from knowledge.answer import Draft, answer, build_prompt, check_citations
-from knowledge.claude import AnswerError
+from knowledge.claude import ServiceError
 from knowledge.search import Hit
 
 HITS = [Hit(7, 0.1, "company", "a.md", "A", "markdown", "A > Apples", "Apples are red.", False), Hit(9, 0.2, "company", "b.md", "B", "markdown", "B > Pears", "Pears are green.", False)]
@@ -27,12 +27,12 @@ def test_answer_keeps_a_refusal():
 
 
 def test_incomplete_reply_is_an_error():
-    with pytest.raises(AnswerError, match="refusal"):
+    with pytest.raises(ServiceError, match="refusal"):
         answer("What color?", HITS, claude_saying("", "refusal"))
 
 
 def test_a_reply_in_the_wrong_shape_is_an_error():
-    with pytest.raises(AnswerError, match="shape"):
+    with pytest.raises(ServiceError, match="shape"):
         answer("What color?", HITS, claude_saying('{"answered": true}'))
 
 

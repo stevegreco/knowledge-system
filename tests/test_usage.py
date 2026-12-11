@@ -8,7 +8,7 @@ from conftest import claude_saying
 
 from knowledge import usage
 from knowledge.answer import answer
-from knowledge.claude import AnswerError
+from knowledge.claude import ServiceError
 from knowledge.config import DATABASE_URL, SCHEMA_SQL
 from knowledge.query_log import log_query
 
@@ -63,7 +63,7 @@ def test_the_report_adds_up_one_month(conn):
 
 
 def test_a_reply_that_was_cut_off_still_counts(conn):
-    with pytest.raises(AnswerError, match="max_tokens"):
+    with pytest.raises(ServiceError, match="max_tokens"):
         answer("q", [], claude_saying('{"answered": true, "ans', "max_tokens"), model="claude-opus-5-5")
     assert conn.execute("SELECT caller, stop_reason, cost_usd FROM llm_calls").fetchall() == [("script", "max_tokens", 6)]
 
@@ -74,7 +74,7 @@ def test_a_call_that_never_got_a_reply_costs_nothing(conn):
 
     client = claude_saying("")
     client.messages.create = fail
-    with pytest.raises(AnswerError, match="reached"):
+    with pytest.raises(ServiceError, match="reached"):
         answer("q", [], client)
     assert conn.execute("SELECT error, cost_usd FROM llm_calls").fetchall() == [("APIConnectionError", 0)]
 

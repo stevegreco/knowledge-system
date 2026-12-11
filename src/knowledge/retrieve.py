@@ -15,8 +15,9 @@ from collections import defaultdict
 import numpy as np
 import psycopg
 
-from knowledge.config import ALL_CATALOGS, CANDIDATES, RRF_K, TOP_K
-from knowledge.embed import embed_query
+from knowledge.catalogs import ALL_CATALOGS
+from knowledge.config import CANDIDATES, RRF_K, TOP_K
+from knowledge.embed import embed_queries
 from knowledge.rerank import rerank
 from knowledge.rewrite import rewrite
 from knowledge.search import Hit, SearchResult, keyword_search, search
@@ -47,13 +48,14 @@ def retrieve(
     k: int = TOP_K,
     *,
     catalogs: list[str] = ALL_CATALOGS,
+    **vector_options,  # metric, exact, ef_search: for the vector search lab, so only in vector mode
 ) -> SearchResult:
     """`groups` are the asker's. Only chunks they may see are searched, so no later step can leak one.
 
     `catalogs` are the asker's choice. They narrow the search, and never widen what the groups allow.
     """
     if mode == "vector":
-        return search(conn, vector, groups, k, catalogs=catalogs)
+        return search(conn, vector, groups, k, catalogs=catalogs, **vector_options)
     if mode == "keyword":
         return keyword_search(conn, question, vector, groups, k, catalogs=catalogs)
 
@@ -63,7 +65,8 @@ def retrieve(
 
     depth = max(k, CANDIDATES)
     results = []
-    for text, v in [(question, vector), *((r, embed_query(r)) for r in rewrites)]:
+    vectors = [vector, *(embed_queries(rewrites) if rewrites else [])]
+    for text, v in zip([question, *rewrites], vectors):
         results.append(search(conn, v, groups, depth, catalogs=catalogs))
         results.append(keyword_search(conn, text, v, groups, depth, catalogs=catalogs))
     hits = fuse(*(r.hits for r in results))[:depth]

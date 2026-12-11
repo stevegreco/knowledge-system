@@ -18,10 +18,11 @@ import argparse
 from golden import load_questions
 from retrieval import K, found, is_passage
 
-from knowledge.config import ALL_CATALOGS, ROOT, USERS
+from knowledge.catalogs import ALL_CATALOGS
+from knowledge.config import ROOT, USERS
 from knowledge.embed import embed_query
 from knowledge.retrieve import FREE_MODES, retrieve
-from knowledge.search import connect
+from knowledge.db import connect
 
 SETS = {"company": "golden.jsonl", "OKF bundles": "golden-okf.jsonl"}
 

@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pdfplumber
-import yaml
 
-from knowledge.config import PDF_TITLES, front_matter_value
+from knowledge.catalogs import FRONT_MATTER, front_matter
+from knowledge.config import PDF_TITLES
 
 warnings.filterwarnings("ignore", message="SOCKS support")  # noise from a trafilatura dependency
 import trafilatura  # noqa: E402
@@ -36,7 +36,6 @@ def parse(path: Path, cleanup: tuple[tuple[str, str], ...] = ()) -> Parsed:
 # --- Markdown -----------------------------------------------------------------
 
 FENCE = re.compile(r"^\s*(```|~~~)")
-FRONT_MATTER = re.compile(r"---\n(.*?)\n---\n", re.S)
 
 
 def is_redirect(path: Path) -> bool:
@@ -50,14 +49,13 @@ def is_concept(path: Path) -> bool:
     for navigation and history, and anything else (a README, say) is not part of the bundle's knowledge."""
     if path.suffix != ".md" or path.name in ("index.md", "log.md"):
         return False
-    front = FRONT_MATTER.match(path.read_text())
-    return bool(front and front_matter_value(front[1], "type"))
+    return bool(front_matter(path.read_text()).get("type"))
 
 
 def concept_metadata(path: Path, bundle: Path) -> dict:
     """What a reader of an OKF concept needs from its front matter: its type, whether it was replaced and by
     what, and where the knowledge came from. Trust and freshness fields stay in the file, for its maintainers."""
-    front = yaml.safe_load(FRONT_MATTER.match(path.read_text())[1]) or {}
+    front = front_matter(path.read_text())
     listed = front.get("sources") or []
     sources = [
         {"title": s.get("title") or s["resource"], "resource": s["resource"]}

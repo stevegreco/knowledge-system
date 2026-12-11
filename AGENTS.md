@@ -33,5 +33,6 @@ The agent can write the code, including core logic. The learner reads, runs, and
 - Don't add dependencies without asking. Name the package and what it's for.
 - Check new ideas against the out-of-scope list in the README. Flag scope additions instead of absorbing them.
 - Measure before and after any retrieval or prompt change, using the eval script once it exists.
+- Verify every change: `make snapshot` before it, `make verify` after (free, about 3 minutes). A refactor must pass as is; a change meant to alter rankings passes with `make verify LOOSE=--loose` and gets measured with `eval/compare.py`. When a check fails, find out why before changing the check.
 - Don't commit, push, or open issues or PRs unless asked. The learner manages git.
 - Use the Python package manager chosen during setup. Use `pnpm` for any JavaScript tooling.

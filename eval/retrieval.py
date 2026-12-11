@@ -19,7 +19,8 @@ from golden import load_questions, squash
 
 from knowledge.config import CHUNK_TOKENS, EMBEDDING_MODEL, OVERLAP_TOKENS, ROOT, USERS
 from knowledge.embed import embed_query
-from knowledge.search import Hit, connect, search
+from knowledge.db import connect
+from knowledge.search import Hit, search
 
 K = 5
 DEEP = 50  # how far down to look for the evidence when it missed the top 5
@@ -49,7 +50,8 @@ def report() -> str:
         for q in load_questions():
             if q["type"] == "no-answer":
                 continue  # nothing to retrieve; step 5 tests the refusal
-            hits = search(conn, embed_query(q["question"]), USERS["executive"], DEEP).hits
+            # Always exact, so the v1 baseline stays comparable whatever EXACT_SEARCH says.
+            hits = search(conn, embed_query(q["question"]), USERS["executive"], DEEP, exact=True).hits
             document, passage = (found(q, hits[:K], m) for m in (is_document, is_passage))
             for group in (q["type"], "**all**"):
                 scores[group].append((document, passage))

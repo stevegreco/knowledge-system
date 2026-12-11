@@ -11,7 +11,7 @@ import httpx2
 import numpy as np
 
 from knowledge import usage
-from knowledge.claude import AnswerError
+from knowledge.claude import ServiceError
 from knowledge.config import EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, LOCAL_MODEL, QUERY_PREFIX, VOYAGE, VOYAGE_URL
 
 VOYAGE_BATCH = 100  # texts per request. voyage-4-large takes at most 120,000 tokens at once, and a chunk is about 500.
@@ -44,9 +44,14 @@ def embed_passages(texts: list[str]) -> np.ndarray:
 
 
 def embed_query(question: str) -> np.ndarray:
+    return embed_queries([question])[0]
+
+
+def embed_queries(questions: list[str]) -> np.ndarray:
+    """One request for several wordings of a question, rather than one each."""
     if VOYAGE:
-        return voyage([question], "query")[0]
-    return model().encode(QUERY_PREFIX + question, normalize_embeddings=True)
+        return voyage(questions, "query")
+    return model().encode([QUERY_PREFIX + q for q in questions], normalize_embeddings=True, show_progress_bar=False)
 
 
 def voyage(texts: list[str], input_type: str) -> np.ndarray:
@@ -68,10 +73,10 @@ def voyage(texts: list[str], input_type: str) -> np.ndarray:
         )
     except httpx2.HTTPError as error:
         usage.record_embedding(EMBEDDING_MODEL, elapsed(), error=type(error).__name__)
-        raise AnswerError("The Voyage API could not be reached.") from error
+        raise ServiceError("The Voyage API could not be reached.") from error
     if response.status_code != 200:
         usage.record_embedding(EMBEDDING_MODEL, elapsed(), error=f"HTTP {response.status_code}")
-        raise AnswerError(f"The Voyage API returned an error ({response.status_code}): {response.text}")
+        raise ServiceError(f"The Voyage API returned an error ({response.status_code}): {response.text}")
     reply = response.json()
     usage.record_embedding(EMBEDDING_MODEL, elapsed(), reply["usage"]["total_tokens"])
     return np.array([row["embedding"] for row in reply["data"]], dtype=np.float32)

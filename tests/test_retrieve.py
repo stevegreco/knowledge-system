@@ -4,7 +4,7 @@ import pytest
 from conftest import claude_saying
 
 from knowledge.answer import Draft, answer
-from knowledge.config import CATALOGS, Catalog
+from knowledge.catalogs import CATALOGS, Catalog
 from knowledge.rerank import Ranking, rerank
 from knowledge.retrieve import fuse
 from knowledge.rewrite import Queries, rewrite

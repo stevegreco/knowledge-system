@@ -5,7 +5,7 @@ import asyncio
 from mcp import Client
 
 from knowledge import mcp_server
-from knowledge.config import ALL_CATALOGS
+from knowledge.catalogs import ALL_CATALOGS
 
 HIT = {"section_path": "Expenses > Hotels", "catalog": "company", "source_uri": "expenses.md", "text": "Up to $300.", "legacy": False}
 
@@ -79,3 +79,15 @@ def test_read_concept_lists_the_links_to_follow(monkeypatch):
     error, text = call("read_concept", catalog="spaceflight-mishaps", path="challenger.md")
     assert not error
     assert text.endswith("Lost in 1986.\n\nLinks:\n- fix.md: Joint redesign. Third O-ring.\n- crew.md: Crew")
+
+
+def test_each_request_names_the_current_user_and_caller(monkeypatch):
+    """eval/leakage.py switches users between requests, so the headers can't be fixed at import."""
+    sent = []
+    monkeypatch.setattr(mcp_server.httpx2, "request", lambda method, url, headers, **_: sent.append(headers)
+                        or mcp_server.httpx2.Response(200, json={"hits": []}))
+    for user in ("employee", "executive"):
+        monkeypatch.setattr(mcp_server, "KNOWLEDGE_USER", user)
+        monkeypatch.setattr(mcp_server, "CALLER", "eval")
+        mcp_server.post("/search", {})
+    assert sent == [{"X-User": "employee", "X-Caller": "eval"}, {"X-User": "executive", "X-Caller": "eval"}]
