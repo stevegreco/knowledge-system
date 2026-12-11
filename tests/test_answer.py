@@ -7,13 +7,13 @@ from knowledge.answer import Draft, answer, build_prompt, check_citations
 from knowledge.claude import AnswerError
 from knowledge.search import Hit
 
-HITS = [Hit(7, 0.1, "a.md", "A", "markdown", "A > Apples", "Apples are red.", False), Hit(9, 0.2, "b.md", "B", "markdown", "B > Pears", "Pears are green.", False)]
+HITS = [Hit(7, 0.1, "company", "a.md", "A", "markdown", "A > Apples", "Apples are red.", False), Hit(9, 0.2, "company", "b.md", "B", "markdown", "B > Pears", "Pears are green.", False)]
 
 
 def test_prompt_numbers_the_sources_from_one():
     prompt = build_prompt("What color?", HITS)
-    assert '<source number="1" section="A > Apples">\nApples are red.' in prompt
-    assert '<source number="2" section="B > Pears">' in prompt
+    assert '<source number="1" catalog="company" section="A > Apples">\nApples are red.' in prompt
+    assert '<source number="2" catalog="company" section="B > Pears">' in prompt
     assert prompt.endswith("<question>What color?</question>")
 
 
@@ -34,3 +34,9 @@ def test_incomplete_reply_is_an_error():
 def test_a_reply_in_the_wrong_shape_is_an_error():
     with pytest.raises(AnswerError, match="shape"):
         answer("What color?", HITS, claude_saying('{"answered": true}'))
+
+
+def test_prompt_marks_a_replaced_concept():
+    old = Hit(3, 0.1, "ietf-rfcs", "old.md", "TLS 1.2", "markdown", "TLS 1.2", "TLS 1.2.", False,
+              {"type": "RFC", "status": "deprecated", "sources": [], "superseded_by": {"path": "new.md", "title": "TLS 1.3"}})
+    assert '<source number="1" catalog="ietf-rfcs" section="TLS 1.2" replaced_by="TLS 1.3">' in build_prompt("Which?", [old])

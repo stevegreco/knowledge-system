@@ -7,7 +7,7 @@ import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
 
-from knowledge.config import DATABASE_URL, EF_SEARCH, EMBEDDING_MODEL, NEIGHBORS, TOP_K
+from knowledge.config import ALL_CATALOGS, DATABASE_URL, EF_SEARCH, EMBEDDING_MODEL, NEIGHBORS, TOP_K
 
 # pgvector's distance operators. Smaller always means closer.
 METRICS = {
@@ -19,11 +19,13 @@ METRICS = {
 # The inner query finds the neighbors. Joining afterwards keeps it simple enough to use the index.
 # && means "have a group in common". It sits next to LIMIT on purpose: filtering the finished top 10
 # in Python would return fewer than 10, and one forgotten filter would leak.
+# The catalog filter only narrows what is searched. It's joined with AND, so it can never add a chunk
+# that the groups hide.
 SEARCH_SQL = """
-    SELECT c.id, c.distance, d.source_uri, d.title, d.doc_type, c.section_path, c.text,
-           (c.metadata->>'legacy')::boolean, c.access_groups
+    SELECT c.id, c.distance, c.catalog, d.source_uri, d.title, d.doc_type, c.section_path, c.text,
+           (c.metadata->>'legacy')::boolean, c.metadata->'concept', c.access_groups
     FROM (SELECT *, embedding {op} %(vector)s AS distance
-          FROM chunks WHERE access_groups && %(groups)s
+          FROM chunks WHERE access_groups && %(groups)s AND catalog = ANY(%(catalogs)s)
           ORDER BY embedding {op} %(vector)s LIMIT %(k)s) c
     JOIN documents d ON d.id = c.document_id
     ORDER BY c.distance, c.id
@@ -34,24 +36,25 @@ SEARCH_SQL = """
 # Unlike BM25, ts_rank doesn't know that "2703" is a rarer word than "order".
 KEYWORD_SQL = """
     WITH q AS (SELECT replace(plainto_tsquery('english', %(question)s)::text, '&', '|')::tsquery AS words)
-    SELECT c.id, c.embedding <=> %(vector)s, d.source_uri, d.title, d.doc_type, c.section_path, c.text,
-           (c.metadata->>'legacy')::boolean, c.access_groups
+    SELECT c.id, c.embedding <=> %(vector)s, c.catalog, d.source_uri, d.title, d.doc_type, c.section_path, c.text,
+           (c.metadata->>'legacy')::boolean, c.metadata->'concept', c.access_groups
     FROM q, chunks c JOIN documents d ON d.id = c.document_id
-    WHERE c.tsv @@ q.words AND c.access_groups && %(groups)s
+    WHERE c.tsv @@ q.words AND c.access_groups && %(groups)s AND c.catalog = ANY(%(catalogs)s)
     ORDER BY ts_rank(c.tsv, q.words) DESC, c.id
     LIMIT %(k)s
 """
 
 # A long section is split into several chunks, and a rule can sit in a half that doesn't look like
-# the question. The same filter applies here: this is one more way to reach a chunk.
+# the question. The same filters apply here: this is one more way to reach a chunk.
 NEIGHBOR_SQL = """
-    SELECT DISTINCT n.id, n.embedding <=> %(vector)s, d.source_uri, d.title, d.doc_type, n.section_path, n.text,
-           (n.metadata->>'legacy')::boolean, n.access_groups, true
+    SELECT DISTINCT n.id, n.embedding <=> %(vector)s, n.catalog, d.source_uri, d.title, d.doc_type, n.section_path, n.text,
+           (n.metadata->>'legacy')::boolean, n.metadata->'concept', n.access_groups, true
     FROM chunks c
     JOIN chunks n ON n.document_id = c.document_id AND n.section_path = c.section_path
                  AND abs(n.chunk_index - c.chunk_index) <= %(distance)s
     JOIN documents d ON d.id = n.document_id
-    WHERE c.id = ANY(%(ids)s) AND n.id <> ALL(%(ids)s) AND n.access_groups && %(groups)s
+    WHERE c.id = ANY(%(ids)s) AND n.id <> ALL(%(ids)s)
+      AND n.access_groups && %(groups)s AND n.catalog = ANY(%(catalogs)s)
     ORDER BY n.id
 """
 
@@ -60,12 +63,15 @@ NEIGHBOR_SQL = """
 class Hit:
     chunk_id: int
     distance: float  # to the wording that found it, so not comparable between rewrites
-    source_uri: str
+    catalog: str
+    source_uri: str  # only unique within its catalog
     title: str
     doc_type: str  # markdown, html, or pdf
     section_path: str
     text: str
     legacy: bool
+    # For an OKF concept: its type, status, replacement if it was superseded, and original sources. None otherwise.
+    concept: dict | None = None
     access_groups: list[str] = field(default_factory=list)
     neighbor: bool = False  # not found by the search, but next to a chunk that was
 
@@ -82,10 +88,11 @@ class SearchResult:
 def connect() -> psycopg.Connection:
     conn = psycopg.connect(DATABASE_URL, autocommit=True)
     register_vector(conn)
-    stored = conn.execute("SELECT embedding_model FROM chunks LIMIT 1").fetchone()
-    if stored and stored[0] != EMBEDDING_MODEL:
+    # Looks for any chunk from another model, because `ingest --catalog X --force` re-embeds only one catalog.
+    other = conn.execute("SELECT embedding_model FROM chunks WHERE embedding_model <> %s LIMIT 1", (EMBEDDING_MODEL,)).fetchone()
+    if other:
         conn.close()
-        raise RuntimeError(f"Stored vectors came from {stored[0]}, but questions use {EMBEDDING_MODEL}.")
+        raise RuntimeError(f"Some stored vectors came from {other[0]}, but questions use {EMBEDDING_MODEL}.")
     return conn
 
 
@@ -95,11 +102,13 @@ def search(
     groups: list[str],  # no default, so no caller can forget it
     k: int = TOP_K,
     metric: str = "cosine",
-    exact: bool = True,  # about 14 ms for 8,500 chunks, so HNSW is opt-in for now
+    exact: bool = True,  # about 55 ms for 23,000 chunks, so HNSW is opt-in for now
     ef_search: int = EF_SEARCH,
+    *,  # by name only, here and below: groups is a list of strings too, and swapping the two would be easy
+    catalogs: list[str] = ALL_CATALOGS,
 ) -> SearchResult:
     sql = SEARCH_SQL.format(op=METRICS[metric])
-    params = {"vector": vector, "groups": groups, "k": k}
+    params = {"vector": vector, "groups": groups, "catalogs": catalogs, "k": k}
     with conn.transaction():
         configure(conn, exact, ef_search)
         plan = "\n".join(line for (line,) in conn.execute("EXPLAIN " + sql, params))
@@ -111,19 +120,33 @@ def search(
 
 
 def keyword_search(
-    conn: psycopg.Connection, question: str, vector: np.ndarray, groups: list[str], k: int = TOP_K
+    conn: psycopg.Connection,
+    question: str,
+    vector: np.ndarray,
+    groups: list[str],
+    k: int = TOP_K,
+    *,
+    catalogs: list[str] = ALL_CATALOGS,
 ) -> SearchResult:
     """Chunks that share words with the question. The vector only fills in each hit's distance."""
     started = time.perf_counter()
-    rows = conn.execute(KEYWORD_SQL, {"question": question, "vector": vector, "groups": groups, "k": k}).fetchall()
+    params = {"question": question, "vector": vector, "groups": groups, "catalogs": catalogs, "k": k}
+    rows = conn.execute(KEYWORD_SQL, params).fetchall()
     return SearchResult([Hit(*row) for row in rows], False, (time.perf_counter() - started) * 1000)
 
 
 def neighbors(
-    conn: psycopg.Connection, vector: np.ndarray, groups: list[str], hits: list[Hit], distance: int = NEIGHBORS
+    conn: psycopg.Connection,
+    vector: np.ndarray,
+    groups: list[str],
+    hits: list[Hit],
+    distance: int = NEIGHBORS,
+    *,
+    catalogs: list[str] = ALL_CATALOGS,
 ) -> list[Hit]:
     """The chunks right before and after each hit in the same section, without the hits themselves."""
-    params = {"vector": vector, "groups": groups, "ids": [h.chunk_id for h in hits], "distance": distance}
+    ids = [h.chunk_id for h in hits]
+    params = {"vector": vector, "groups": groups, "catalogs": catalogs, "ids": ids, "distance": distance}
     return [Hit(*row) for row in conn.execute(NEIGHBOR_SQL, params)]
 
 

@@ -1,4 +1,4 @@
-"""Flatten the 384-dimensional vectors to 2D, so they can be drawn.
+"""Flatten the vectors (384 dimensions or more) to 2D, so they can be drawn.
 
 PCA finds the two directions along which the vectors vary most and keeps only
 the position along those. Everything else is thrown away, so two points that
@@ -14,7 +14,7 @@ import psycopg
 @dataclass
 class Projection:
     center: np.ndarray
-    axes: np.ndarray  # 384 x 2
+    axes: np.ndarray  # dimensions x 2
     variance_kept: float  # share of the total spread that survives in 2D
     chunk_ids: list[int]
     labels: list[str]

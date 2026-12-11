@@ -15,7 +15,7 @@ from collections import defaultdict
 import numpy as np
 import psycopg
 
-from knowledge.config import CANDIDATES, RRF_K, TOP_K
+from knowledge.config import ALL_CATALOGS, CANDIDATES, RRF_K, TOP_K
 from knowledge.embed import embed_query
 from knowledge.rerank import rerank
 from knowledge.rewrite import rewrite
@@ -39,26 +39,37 @@ def fuse(*rankings: list[Hit]) -> list[Hit]:
 
 
 def retrieve(
-    conn: psycopg.Connection, question: str, vector: np.ndarray, mode: str, groups: list[str], k: int = TOP_K
+    conn: psycopg.Connection,
+    question: str,
+    vector: np.ndarray,
+    mode: str,
+    groups: list[str],
+    k: int = TOP_K,
+    *,
+    catalogs: list[str] = ALL_CATALOGS,
 ) -> SearchResult:
-    """`groups` are the asker's. Only chunks they may see are searched, so no later step can leak one."""
+    """`groups` are the asker's. Only chunks they may see are searched, so no later step can leak one.
+
+    `catalogs` are the asker's choice. They narrow the search, and never widen what the groups allow.
+    """
     if mode == "vector":
-        return search(conn, vector, groups, k)
+        return search(conn, vector, groups, k, catalogs=catalogs)
     if mode == "keyword":
-        return keyword_search(conn, question, vector, groups, k)
+        return keyword_search(conn, question, vector, groups, k, catalogs=catalogs)
 
     started = time.perf_counter()
-    rewrites = rewrite(question) if mode in CLAUDE_MODES else []
+    rewrites = rewrite(question, catalogs=catalogs) if mode in CLAUDE_MODES else []
     claude_ms = (time.perf_counter() - started) * 1000
 
     depth = max(k, CANDIDATES)
     results = []
     for text, v in [(question, vector), *((r, embed_query(r)) for r in rewrites)]:
-        results += [search(conn, v, groups, depth), keyword_search(conn, text, v, groups, depth)]
+        results.append(search(conn, v, groups, depth, catalogs=catalogs))
+        results.append(keyword_search(conn, text, v, groups, depth, catalogs=catalogs))
     hits = fuse(*(r.hits for r in results))[:depth]
 
     if mode == "rerank":
         started = time.perf_counter()
-        hits = rerank(question, hits, k)
+        hits = rerank(question, hits, k, catalogs=catalogs)
         claude_ms += (time.perf_counter() - started) * 1000
     return SearchResult(hits[:k], False, sum(r.milliseconds for r in results), rewrites, claude_ms)

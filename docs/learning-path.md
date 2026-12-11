@@ -1,6 +1,6 @@
 # Learning path
 
-The project is split into eight steps, worked through in order. Each step covers one part of the system and ends with something you can run. Each one has:
+The project is split into fourteen steps, worked through in order. Each step covers one part of the system and ends with something you can run. Each one has:
 
 - **Concepts**: what you should understand when it's done
 - **Build**: the smallest thing that makes those concepts concrete
@@ -19,6 +19,12 @@ Phase gates come from the [README roadmap](../README.md#roadmap): don't start a 
 | 6 | MCP server for agents | Agent access (gate) |
 | 7 | Hybrid search and reranking | v2: Retrieval quality (gate) |
 | 8 | Permissions and query logging | v3: Enterprise controls (gate) |
+| 9 | Catalogs | v4: Knowledge catalogs |
+| 10 | GitLab product docs | v4: Knowledge catalogs |
+| 11 | Measuring across catalogs | v4: Knowledge catalogs (gate) |
+| 12 | OKF bundles as catalogs | v5: OKF bundles |
+| 13 | Concept metadata in citations | v5: OKF bundles |
+| 14 | Following links between concepts | v5: OKF bundles (gate) |
 | — | Stretch experiments | Optional |
 
 ---
@@ -195,6 +201,127 @@ Comparing index settings against exact search is measurement, not tuning. Change
 **Check your understanding:**
 - What goes wrong if you retrieve the top 5 and then remove restricted chunks?
 - Which log field mattered most when tracing the bad answer?
+
+---
+
+## 9 · Catalogs
+
+**Concepts:**
+- A catalog is what the asker wants to search. An access group is what they may see. Both are filters in the SQL, but only one is about security.
+- Sharing one set of tables makes searching across catalogs a filter instead of a merge.
+- Pruning needs a boundary: "not in this folder" must not mean "delete it from every catalog".
+
+**Build:** the handbook stays the only content, so any change in the scores is a bug.
+- A `CATALOGS` setting in `config.py`: name, description, folder, access rules, and parser cleanup rules for each
+- A `catalog` column on documents and chunks, with documents unique by catalog and path. Existing rows become `company` without re-embedding
+- `ingest --catalog NAME`, with skipping, relabeling, and pruning limited to that catalog, and the catalog in the run log
+- A `catalogs` filter in the vector, keyword, and neighbor queries. The default is all
+- Catalog descriptions in the rewrite, rerank, and answer prompts and the MCP instructions, instead of wording that assumes the handbook
+- Catalog choice in the API, MCP tools, CLI, and UI, a catalog badge on each result, and the choice in `query_log`
+
+**Done when:** retrieval scores for the free modes are the same before and after, the leakage check is still zero, and a test shows that ingesting one catalog leaves another untouched.
+
+**Check your understanding:**
+- Why may an agent choose the catalog, but not the user?
+- What would today's prune step do if you pointed `ingest` at a second folder?
+
+## 10 · GitLab product docs
+
+**Concepts:**
+- Every docs site has its own markup, and a parser can lose content without an error.
+- Docs describe a version. Answers are only right for the version you loaded.
+
+**Build:**
+- A download script: one archive per folder of the slice in the README's decisions, from a release branch. Not a git clone, which GitLab often refuses for a repo this large, and not page by page, which gets rate-limited
+- Cleanup rules for this catalog. Today `{{< ui text="GitLab Duo" >}}` disappears from instructions, and `{{< yes >}}` and `{{< no >}}` leave table cells empty
+- Skip redirect stubs (pages with `redirect_to:`)
+- Ingest it as `gitlab-docs`, after reading the parsed text of a sample of pages
+
+**Done when:** the catalog ingests, a re-run skips everything, the sampled pages keep their button names and yes/no cells, and the UI can search either catalog or both.
+
+**Check your understanding:**
+- Why did the parser's losses not show up as failed documents?
+- What would adding a third catalog take?
+
+## 11 · Measuring across catalogs
+
+**Concepts:**
+- More content means more wrong passages that look right. "I got turned down for a job. When can I try again?" is close to retrying a CI job.
+- Choosing the right catalog is a retrieval decision, so measure it before automating it.
+
+**Build:**
+- 20 to 25 golden questions, written before any tuning: product lookups, questions that need both catalogs, ambiguous ones, and some with no answer. Recheck that the existing no-answer questions still have none
+- A report for each retrieval mode that searches the right catalog, the wrong one, and all of them
+- Only if searching all of them hurts: search each catalog separately and fuse the rankings, or have a small model pick the catalog. Measure before and after
+
+A first test pooled a larger slice (37,500 chunks) with the handbook, using vector search only. Company passages in the top 5 went from 24 to 23 of 36. Hybrid search and reranking haven't been tested.
+
+**Done when (v4 gate):** company questions score no worse across all catalogs than in `company` alone, the product baseline is saved, and the leakage check is still zero.
+
+**Check your understanding:**
+- Why does searching the wrong catalog belong in the report?
+- When does it pay to ask "which product?" instead of searching everything?
+
+---
+
+## 12 · OKF bundles as catalogs
+
+The enterprise plan is 50 to 100 bundles in the [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) (OKF), with one system that searches all of them. OKF packages knowledge but says nothing about finding it: it expects an agent to read a bundle's `index.md` and follow links. That stops working once there are too many bundles to read, and this system fills that gap. The stand-in for the enterprise bundles is [ghchinoy/okf-bundles](https://github.com/ghchinoy/okf-bundles): seven bundles, English, CC0.
+
+**Concepts:**
+- A bundle describes itself. The root `index.md` has a title and a description, so catalogs can be found in the data instead of written in `config.py`.
+- Not every Markdown file is knowledge. In OKF, a concept is a `.md` file whose front matter has a `type`. `index.md` and `log.md` are for navigation and history.
+- With many catalogs, picking the right one is a retrieval problem, and the descriptions do the routing.
+
+**Build:**
+- A download script pinned to one commit, mirroring each bundle into `data/raw/okf/<bundle>/`
+- Every folder in `data/raw/okf/` with an `index.md` becomes a catalog, named after the folder, described by its title and description
+- Ingestion keeps only concepts in those catalogs
+- 15 to 20 golden questions on the bundles, written before any tuning: single-bundle lookups, questions that span two bundles, ones close to another bundle's topic, and some with no answer
+- The step 11 report for the bundle questions: the right bundle, the wrong one, and all catalogs
+
+**Done when:** the seven bundles ingest with no hand-written catalog entries, a re-run skips everything, no `index.md` is a document, the bundle baseline is saved, and company and product questions score no worse with all nine catalogs searched.
+
+**Check your understanding:**
+- What would change in this step for 100 bundles instead of 7? What would break first?
+- Why does a bundle's description matter more than any one concept's?
+
+## 13 · Concept metadata in citations
+
+Most OKF metadata serves the people and agents who maintain a bundle: `stale_after` schedules a re-check, and `verified` and `generated` record reviews. In these bundles, every concept is verified and every stale date is historical, and deprecated concepts already say so in their text. So this step keeps the metadata and shows the parts a reader needs, without filters. Filtering or ranking by it waits until the eval shows a wrong answer it would prevent.
+
+**Concepts:**
+- Front matter is metadata the author already wrote. Keeping it costs little, and later steps can use it.
+- `deprecated` means "don't follow this", not "this is false". Some deprecated concepts are history that questions still need, such as the original Challenger O-ring joint.
+- Citing the bundle file is not citing the source. `sources` names where the knowledge came from.
+
+**Build:**
+- Read concept front matter as YAML into chunk metadata
+- Citations in the API, MCP tools, and UI show a concept's type, its status and replacement (`superseded_by`) when deprecated, and its original sources
+- Claude sees a deprecated concept's status in the answer prompt, so it can say what replaced it
+
+**Done when:** "Which RFC replaced TLS 1.2?" is answered with RFC 8446 and cites rfc-editor.org, and the bundle baseline is unchanged.
+
+**Check your understanding:**
+- Why show deprecation instead of filtering it out?
+- What would have to be true of the enterprise bundles before a trust filter is worth building?
+
+## 14 · Following links between concepts
+
+**Concepts:**
+- Search finds where to start, and links let an agent explore from there. That is the part of OKF that retrieval doesn't replace.
+- OKF links are untyped, directed edges. A path starting with `/` is relative to the bundle root, any other path to the file's folder.
+- An agent can follow a link into content it may not see, so navigation needs the same permission filter as search.
+
+**Build:**
+- A `read_concept` MCP tool and API endpoint: a concept's text, metadata, and its links resolved to concept paths, filtered by the user's access
+- Golden questions that need two concepts linked to each other, answered by an agent through the MCP tools
+
+**Done when (v5 gate):** an agent answers the linked questions by searching and then following links, the bundle baseline holds, and the leakage check is still zero.
+
+**Check your understanding:**
+- When should an agent follow a link instead of searching again?
+- What does a broken link tell you about a bundle, and why must the tool tolerate it?
 
 ---
 

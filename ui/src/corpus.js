@@ -1,7 +1,8 @@
-// What the search can draw from: totals on top, with the sections behind a toggle.
+// What the search can draw from: totals, then the sections.
 import { element } from './element.js'
-import { count, table } from './table.js'
+import { count, table, twoLines } from './table.js'
 
+export const CATALOGS = {} // titles by name, from the API, so a new catalog needs no change here
 export const TYPES = { markdown: 'Markdown', html: 'HTML', pdf: 'PDF' }
 
 const body = document.getElementById('corpus-body')
@@ -11,6 +12,16 @@ const sum = (parts, key) => parts.reduce((total, part) => total + part[key], 0)
 const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`
 // people-group -> People group
 const sectionName = (section) => (section ? section[0].toUpperCase() + section.slice(1).replaceAll('-', ' ') : 'No section')
+
+// Adds an option to the menu for each catalog. Catalogs aren't secret, so this needs no user.
+export async function loadCatalogs(select) {
+  const response = await fetch('/api/catalogs')
+  if (!response.ok) throw new Error(`The catalog request failed (${response.status}).`)
+  for (const { name, title } of await response.json()) {
+    CATALOGS[name] = title
+    select.append(element('option', { value: name }, title))
+  }
+}
 
 export async function loadCorpus(user) {
   const request = ++latest
@@ -42,11 +53,8 @@ function show({ total_documents, parts }) {
     ? `This user can see ${count(visible)} of ${plural(total_documents, 'document')}. The other ${count(hidden)} are restricted.`
     : `This user can see all ${plural(total_documents, 'document')}.`
 
-  const section = element('ds-accordion-section', { label: 'Documents by section' })
-  section.toggleAttribute('expanded', Boolean(body.querySelector('ds-accordion-section[expanded]'))) // keep it open when the user changes
-  section.append(table({ 'aria-label': 'Documents by section' }, ['Section', 'Type', 'Documents', 'Chunks'], 2,
-    parts.map((p) => [sectionName(p.section), TYPES[p.doc_type] ?? p.doc_type, count(p.documents), count(p.chunks)])))
-  const accordion = element('ds-accordion', { 'heading-level': 3 })
-  accordion.append(section)
-  body.replaceChildren(stats, element('p', { class: 'muted' }, note), accordion)
+  // One section can appear once per catalog and type, so each row names both.
+  const sections = table({ 'aria-label': 'Documents by section' }, ['Section', 'Docs', 'Chunks'], 1,
+    parts.map((p) => [twoLines(sectionName(p.section), `${CATALOGS[p.catalog] ?? p.catalog}, ${TYPES[p.doc_type] ?? p.doc_type}`), count(p.documents), count(p.chunks)]))
+  body.replaceChildren(stats, element('p', { class: 'muted' }, note), element('h3', {}, 'By section'), sections)
 }

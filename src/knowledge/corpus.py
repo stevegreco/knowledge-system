@@ -7,17 +7,18 @@ import psycopg
 # LEFT JOIN, because a document without any text has no chunks but is still a document.
 # DISTINCT, because the join repeats a document once for each of its chunks.
 CORPUS_SQL = """
-    SELECT d.owner, d.doc_type, count(DISTINCT d.id), count(c.id)
+    SELECT d.catalog, d.owner, d.doc_type, count(DISTINCT d.id), count(c.id)
     FROM documents d LEFT JOIN chunks c ON c.document_id = d.id AND c.access_groups && %(groups)s
     WHERE d.access_groups && %(groups)s
-    GROUP BY d.owner, d.doc_type
-    ORDER BY count(DISTINCT d.id) DESC, d.owner, d.doc_type
+    GROUP BY d.catalog, d.owner, d.doc_type
+    ORDER BY count(DISTINCT d.id) DESC, d.catalog, d.owner, d.doc_type
 """
 
 
 @dataclass
 class Part:
-    section: str | None  # top-level handbook section; empty for PDFs
+    catalog: str
+    section: str | None  # top-level folder, such as finance; empty for PDFs
     doc_type: str
     documents: int
     chunks: int

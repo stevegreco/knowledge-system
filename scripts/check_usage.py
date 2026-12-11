@@ -73,9 +73,9 @@ with connect() as conn:
     doubled = conn.execute("SELECT count(message_id) - count(DISTINCT message_id) FROM llm_calls").fetchone()[0]
     check("no reply recorded twice", doubled, len(calls))
 
-    # How many calls each logged question must have made. Failed questions may have stopped early.
+    # How many calls to Claude each logged question must have made. Failed questions may have stopped early.
     asked = conn.execute("""
-        SELECT q.cost_usd, coalesce(sum(c.cost_usd), 0), count(c.id),
+        SELECT q.cost_usd, coalesce(sum(c.cost_usd), 0), count(c.id) FILTER (WHERE c.purpose <> 'embed'),
                CASE q.mode WHEN 'rewrite' THEN 1 WHEN 'rerank' THEN 2 ELSE 0 END + (q.answered IS NOT NULL)::int, q.error
         FROM query_log q LEFT JOIN llm_calls c ON c.trace = q.trace
         WHERE q.trace IS NOT NULL GROUP BY q.id""").fetchall()

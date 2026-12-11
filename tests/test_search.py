@@ -5,8 +5,9 @@ import psycopg
 import pytest
 from pgvector.psycopg import register_vector
 
-from knowledge.config import DATABASE_URL, SCHEMA
+from knowledge.config import DATABASE_URL, SCHEMA_SQL
 from knowledge.corpus import Part, corpus
+from knowledge.retrieve import FREE_MODES, retrieve
 from knowledge.search import METRICS, keyword_search, neighbors, search
 
 
@@ -28,15 +29,15 @@ def conn():
         conn.execute("DROP SCHEMA IF EXISTS test_search CASCADE")
         conn.execute("CREATE SCHEMA test_search")
         conn.execute("SET search_path TO test_search, public")
-        conn.execute(SCHEMA.read_text())
+        conn.execute(SCHEMA_SQL)
         conn.execute(
-            "INSERT INTO documents (source_uri, title, doc_type, content_hash, parsed_text)"
-            " VALUES ('a.md', 'A', 'markdown', 'hash', '')"
+            "INSERT INTO documents (catalog, source_uri, title, doc_type, content_hash, parsed_text)"
+            " VALUES ('company', 'a.md', 'A', 'markdown', 'hash', '')"
         )
         for i, (text, v) in enumerate([("far", (0, 1)), ("near", (1, 0.1)), ("middle", (1, 1))]):
             conn.execute(
-                "INSERT INTO chunks (document_id, chunk_index, section_path, text, embedding, embedding_model, metadata, access_groups)"
-                " SELECT id, %s, 'A', %s, %s, 'test', '{\"legacy\": false}', %s FROM documents",
+                "INSERT INTO chunks (catalog, document_id, chunk_index, section_path, text, embedding, embedding_model, metadata, access_groups)"
+                " SELECT 'company', id, %s, 'A', %s, %s, 'test', '{\"legacy\": false}', %s FROM documents",
                 (i, text, vector(*v), ["people"] if text == "near" else ["everyone"]),
             )
         yield conn
@@ -97,12 +98,53 @@ def test_every_search_returns_the_document_title_and_type(conn):
 def test_corpus_counts_each_document_once_and_hides_restricted_ones(conn):
     conn.execute("UPDATE documents SET owner = 'finance', access_groups = '{everyone}'")
     conn.execute(
-        "INSERT INTO documents (source_uri, title, doc_type, content_hash, parsed_text, access_groups)"
-        " VALUES ('empty.pdf', 'Empty', 'pdf', 'hash', '', '{people}')"
+        "INSERT INTO documents (catalog, source_uri, title, doc_type, content_hash, parsed_text, access_groups)"
+        " VALUES ('company', 'empty.pdf', 'Empty', 'pdf', 'hash', '', '{people}')"
     )
     everything = corpus(conn, ALL)
     assert everything.total_documents == 2
-    assert everything.parts == [Part("finance", "markdown", 1, 3), Part(None, "pdf", 1, 0)]
+    assert everything.parts == [Part("company", "finance", "markdown", 1, 3), Part("company", None, "pdf", 1, 0)]
     limited = corpus(conn, ["everyone"])
     assert limited.total_documents == 2
-    assert limited.parts == [Part("finance", "markdown", 1, 2)]
+    assert limited.parts == [Part("company", "finance", "markdown", 1, 2)]
+
+
+@pytest.fixture
+def two_catalogs(conn):
+    """A copy of the company document, with the same path, text, vectors, and groups, in a second catalog."""
+    conn.execute("""
+        INSERT INTO documents (catalog, source_uri, title, doc_type, content_hash, parsed_text)
+        SELECT 'fruit', source_uri, title, doc_type, content_hash, parsed_text FROM documents;
+        INSERT INTO chunks (catalog, document_id, chunk_index, section_path, text, embedding, embedding_model, metadata, access_groups)
+        SELECT 'fruit', (SELECT id FROM documents WHERE catalog = 'fruit'), chunk_index, section_path, text,
+               embedding, embedding_model, metadata, access_groups FROM chunks
+    """)
+    return conn
+
+
+def every_way(conn, groups, catalogs):
+    """The hits of each search, as (catalog, text), including HNSW and the neighbors of everything."""
+    question, v = "near middle far", vector(1, 0)
+    ways = {mode: retrieve(conn, question, v, mode, groups, catalogs=catalogs).hits for mode in FREE_MODES}
+    ways["hnsw"] = search(conn, v, groups, exact=False, ef_search=1, catalogs=catalogs).hits
+    middle = [h for h in search(conn, v, ALL, catalogs=["company", "fruit"]).hits if h.text == "middle"]
+    ways["neighbors"] = neighbors(conn, v, groups, middle, 2, catalogs=catalogs) + [h for h in ways["vector"] if h.text == "middle"]
+    return {way: sorted((h.catalog, h.text) for h in hits) for way, hits in ways.items()}
+
+
+@pytest.mark.parametrize("catalogs", [["company"], ["fruit"], ["company", "fruit"]])
+def test_every_search_stays_in_the_chosen_catalogs(two_catalogs, catalogs):
+    two_catalogs.execute("SET enable_seqscan = off")  # so that HNSW is really used
+    expected = [(c, text) for c in catalogs for text in ("far", "middle", "near")]
+    for way, found in every_way(two_catalogs, ALL, catalogs).items():
+        assert found == expected, way
+
+
+@pytest.mark.parametrize("catalogs", [["company"], ["fruit"], ["company", "fruit"]])
+def test_no_choice_of_catalog_shows_a_restricted_chunk(two_catalogs, catalogs):
+    two_catalogs.execute("SET enable_seqscan = off")
+    expected = [(c, text) for c in catalogs for text in ("far", "middle")]  # "near" is for people only
+    for way, found in every_way(two_catalogs, ["everyone"], catalogs).items():
+        assert found == expected, way
+    for way, found in every_way(two_catalogs, [], catalogs).items():
+        assert found == [], way

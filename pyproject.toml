@@ -6,11 +6,13 @@ requires-python = ">=3.11"
 dependencies = [
     "anthropic>=2.19.0",
     "fastapi>=0.166.0",
+    "httpx2>=2.16.2",
     "mcp>=2.3.0",
     "numpy>=2.4.6",
     "pdfplumber>=0.11.11",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
+    "pyyaml>=6.0.3",
     "sentence-transformers>=6.3.0",
     "trafilatura>=2.4.0",
     "uvicorn>=0.56.0",

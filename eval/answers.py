@@ -42,7 +42,7 @@ def save(path: Path, rows: list[dict]) -> None:
 
 def load_chunks(conn, ids: list[int]) -> list[Hit]:
     rows = conn.execute(
-        """SELECT c.id, 0, d.source_uri, d.title, d.doc_type, c.section_path, c.text, (c.metadata->>'legacy')::boolean, c.access_groups
+        """SELECT c.id, 0, c.catalog, d.source_uri, d.title, d.doc_type, c.section_path, c.text, (c.metadata->>'legacy')::boolean, c.access_groups
            FROM chunks c JOIN documents d ON d.id = c.document_id WHERE c.id = ANY(%s)""",
         (ids,),
     )
@@ -189,7 +189,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["run", "grade", "report"])
     parser.add_argument("name")
-    parser.add_argument("--model", choices=PRICES, default=CLAUDE_MODEL)
+    parser.add_argument("--model", choices=[m for m in PRICES if m.startswith("claude-")], default=CLAUDE_MODEL)
     parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=ANSWER_EFFORT)
     parser.add_argument("--chunks-from", metavar="RUN")
     args = parser.parse_args()

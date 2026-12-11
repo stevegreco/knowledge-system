@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pdfplumber
+import yaml
 
-from knowledge.config import PDF_TITLES
+from knowledge.config import PDF_TITLES, front_matter_value
 
 warnings.filterwarnings("ignore", message="SOCKS support")  # noise from a trafilatura dependency
 import trafilatura  # noqa: E402
@@ -25,24 +26,97 @@ class Parsed:
     text: str
 
 
-def parse(path: Path) -> Parsed:
-    return {".md": parse_markdown, ".html": parse_html, ".pdf": parse_pdf}[path.suffix](path)
+def parse(path: Path, cleanup: tuple[tuple[str, str], ...] = ()) -> Parsed:
+    """`cleanup` is the catalog's own list of (regex, replacement) pairs. Only Markdown uses it."""
+    if path.suffix == ".md":
+        return parse_markdown(path, cleanup)
+    return {".html": parse_html, ".pdf": parse_pdf}[path.suffix](path)
 
 
 # --- Markdown -----------------------------------------------------------------
 
 FENCE = re.compile(r"^\s*(```|~~~)")
+FRONT_MATTER = re.compile(r"---\n(.*?)\n---\n", re.S)
 
 
-def parse_markdown(path: Path) -> Parsed:
+def is_redirect(path: Path) -> bool:
+    """A page that moved leaves a stub behind that only says where to. It would be found, but answers nothing."""
+    front = FRONT_MATTER.match(path.read_text()) if path.suffix == ".md" else None
+    return bool(front and re.search(r"^redirect_to:", front[1], re.M))
+
+
+def is_concept(path: Path) -> bool:
+    """In an OKF bundle, only a .md file with a non-empty `type` is knowledge. index.md and log.md are reserved
+    for navigation and history, and anything else (a README, say) is not part of the bundle's knowledge."""
+    if path.suffix != ".md" or path.name in ("index.md", "log.md"):
+        return False
+    front = FRONT_MATTER.match(path.read_text())
+    return bool(front and front_matter_value(front[1], "type"))
+
+
+def concept_metadata(path: Path, bundle: Path) -> dict:
+    """What a reader of an OKF concept needs from its front matter: its type, whether it was replaced and by
+    what, and where the knowledge came from. Trust and freshness fields stay in the file, for its maintainers."""
+    front = yaml.safe_load(FRONT_MATTER.match(path.read_text())[1]) or {}
+    listed = front.get("sources") or []
+    sources = [
+        {"title": s.get("title") or s["resource"], "resource": s["resource"]}
+        for s in (listed if isinstance(listed, list) else [listed])  # OKF accepts one item without a list
+        if isinstance(s, dict) and s.get("resource")
+    ]
+    concept = {
+        "type": str(front["type"]),
+        "description": str(front.get("description") or ""),
+        "status": str(front.get("status") or "stable"),
+        "sources": sources,
+    }
+    if front.get("superseded_by"):
+        replacement = {"path": resolve_link(str(front["superseded_by"]), path, bundle)}
+        if (bundle / replacement["path"]).exists():
+            replacement["title"] = parse_markdown(bundle / replacement["path"], ()).title
+        concept["superseded_by"] = replacement
+    return concept
+
+
+# [text](target). OKF counts only these as links: [[wikilinks]] are not.
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def resolve_link(target: str, path: Path, bundle: Path) -> str:
+    """OKF's path rule: a leading / starts at the bundle root, anything else at the linking file's folder."""
+    resolved = (bundle / target.lstrip("/")) if target.startswith("/") else (path.parent / target)
+    return resolved.resolve().relative_to(bundle.resolve()).as_posix()
+
+
+def concept_links(path: Path, bundle: Path) -> list[str]:
+    """The bundle paths an OKF concept links to, in order and without repeats. Web links and links that leave the
+    bundle are left out: they are text, not edges. Whether a target exists is checked when the links are read."""
+    body = FRONT_MATTER.sub("", path.read_text(), count=1)
+    links = []
+    for target in LINK.findall(body):
+        target = target.split("#")[0]
+        if not target.endswith(".md") or re.match(r"[a-z][a-z0-9+.-]*:", target):
+            continue
+        try:
+            resolved = resolve_link(target, path, bundle)
+        except ValueError:  # ../ past the bundle root
+            continue
+        if resolved not in links and bundle / resolved != path:
+            links.append(resolved)
+    return links
+
+
+def parse_markdown(path: Path, cleanup: tuple[tuple[str, str], ...]) -> Parsed:
     raw = path.read_text()
     title = path.parent.name if path.stem == "_index" else path.stem
-    front = re.match(r"---\n(.*?)\n---\n", raw, re.S)
+    front = FRONT_MATTER.match(raw)
     if front:
         raw = raw[front.end():]
         found = re.search(r"^title:\s*(.+)$", front[1], re.M)
         if found:
             title = found[1].strip().strip("\"'")
+    for pattern, replacement in cleanup:  # first, because the general cleanup drops markup it doesn't know
+        raw = re.sub(pattern, replacement, raw)
     return Parsed(title, tidy(table_rows(clean_markup(raw))))
 
 

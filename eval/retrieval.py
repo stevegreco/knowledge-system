@@ -26,7 +26,8 @@ DEEP = 50  # how far down to look for the evidence when it missed the top 5
 
 
 def is_document(hit: Hit, source: dict) -> bool:
-    return hit.source_uri == source["path"]
+    # Another catalog can have the same path. golden.jsonl is all company, so its sources leave the catalog out.
+    return (hit.catalog, hit.source_uri) == (source.get("catalog", "company"), source["path"])
 
 
 def is_passage(hit: Hit, source: dict) -> bool:

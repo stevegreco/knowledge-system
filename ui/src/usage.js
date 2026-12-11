@@ -38,14 +38,18 @@ function show(usage) {
     report.replaceChildren(element('p', {}, `No calls to Claude recorded in ${monthName(usage.month)}.`))
     return
   }
-  report.replaceChildren(
-    summary(usage),
-    tableSection('By day and model', '', ['Day', 'Model', 'Calls', 'Tokens in', 'Tokens out', 'Cost'], 2,
-      usage.by_day.map((d) => [date(d.day, { month: 'short', day: 'numeric' }), d.model, count(d.calls), count(d.input_tokens), count(d.output_tokens), dollars(d.cost, 4)])),
-    tableSection('By job', 'Averages per call. Tokens out include thinking.', ['Job', 'Model', 'Effort', 'Calls', 'Tokens in', 'Tokens out', 'Thinking', 'Median time', 'Cost per call'], 3,
-      usage.by_job.map((j) => [JOBS[j.purpose] ?? j.purpose, j.model, j.effort, count(j.calls), count(j.input_tokens), count(j.output_tokens), count(j.thinking_tokens), `${j.seconds.toFixed(1)} s`, dollars(j.cost, 5)])),
+  const pair = element('div', { class: 'pair' })
+  pair.append(
     tableSection('By who asked', '', ['Caller', 'Calls', 'Tokens in', 'Tokens out', 'Cost'], 1,
       usage.by_caller.map((c) => [(CALLERS[c.caller] ?? c.caller) + (c.run ? `: ${c.run}` : ''), count(c.calls), count(c.input_tokens), count(c.output_tokens), dollars(c.cost, 4)])),
+    tableSection('By day and model', '', ['Day', 'Model', 'Calls', 'Tokens in', 'Tokens out', 'Cost'], 2,
+      usage.by_day.map((d) => [date(d.day, { month: 'short', day: 'numeric' }), d.model, count(d.calls), count(d.input_tokens), count(d.output_tokens), dollars(d.cost, 4)])),
+  )
+  report.replaceChildren(
+    summary(usage),
+    pair,
+    tableSection('By job', 'Averages per call. Tokens out include thinking.', ['Job', 'Model', 'Effort', 'Calls', 'Tokens in', 'Tokens out', 'Thinking', 'Median time', 'Cost per call'], 3,
+      usage.by_job.map((j) => [JOBS[j.purpose] ?? j.purpose, j.model, j.effort, count(j.calls), count(j.input_tokens), count(j.output_tokens), count(j.thinking_tokens), `${j.seconds.toFixed(1)} s`, dollars(j.cost, 5)])),
   )
 }
 

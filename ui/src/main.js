@@ -2,9 +2,9 @@ import '@taproot-ds/tokens/css'
 import '@taproot-ds/tokens/base'
 import '@taproot-ds/web-components'
 import './style.css'
-import { loadCorpus, TYPES } from './corpus.js'
+import { CATALOGS, loadCatalogs, loadCorpus, TYPES } from './corpus.js'
 import { element } from './element.js'
-import { count, dollars, JOBS, table } from './table.js'
+import { count, dollars, JOBS, table, twoLines } from './table.js'
 import { focusOnMap, loadMap, showOnMap } from './map.js'
 
 const form = document.getElementById('search')
@@ -13,15 +13,20 @@ const notice = document.getElementById('notice')
 const results = document.getElementById('results')
 const answerSection = document.getElementById('answer')
 const answerBody = document.getElementById('answer-body')
-const costCard = document.getElementById('cost')
-const field = (name) => form.querySelector(`[name="${name}"]`)
+const outcome = document.getElementById('outcome')
+const costSection = document.getElementById('cost')
+const step = (name) => document.getElementById(`step-${name}`)
+const field = (name) => document.querySelector(`[name="${name}"]`)
 
-const TITLE_LENGTH = 36 // characters of a document title that fit in a badge on a phone
+// What the search step is called, by mode
+const SEARCHES = { vector: 'Search by meaning', keyword: 'Search by keyword' }
 
+let searched = false // has anything been searched yet?
 let latest = 0 // ignore a slow response if a newer search has started
 
 const settings = () => ({
   question: field('question').value,
+  catalogs: field('catalog').value === 'all' ? undefined : [field('catalog').value], // left out means all
   k: Number(field('k').value),
   mode: field('mode').value,
   metric: field('metric').value,
@@ -42,20 +47,27 @@ async function post(path, body) {
   throw new Error(typeof detail === 'string' ? detail : `The request failed (${response.status}).`)
 }
 
+// Clears the previous question, so its answer, cost, and steps never sit next to new results.
+function startOver(message) {
+  outcome.hidden = answerSection.hidden = costSection.hidden = true
+  for (const name of ['rewrite', 'rerank', 'answer']) step(name).hidden = true
+  step('search').querySelector('.step-facts').textContent = ''
+  notice.replaceChildren()
+  results.replaceChildren()
+  status.textContent = message
+}
+
 async function runSearch(body = settings()) {
   const request = ++latest
-  answerSection.hidden = true // it belonged to the previous results
-  costCard.replaceChildren()
-  status.textContent = 'Searching…'
+  searched = true
+  startOver('Searching…')
   try {
     const result = await post('/api/search', body)
     if (request !== latest) return
-    show(result, body)
-    showCost(result.calls)
+    show(result, body, result.calls)
   } catch (error) {
     if (request !== latest) return
-    status.textContent = ''
-    results.replaceChildren()
+    startOver('')
     showNotice('danger', 'Search is unavailable', `${error.message} Check that the API and the database are running.`)
   }
 }
@@ -65,21 +77,18 @@ async function runSearch(body = settings()) {
 async function runAnswer() {
   const body = settings()
   const request = ++latest
-  answerSection.hidden = false
-  costCard.replaceChildren()
+  searched = true
+  startOver('Searching…')
+  outcome.hidden = answerSection.hidden = false
   answerBody.replaceChildren(element('ds-spinner', { label: 'Claude is searching and reading' }))
-  status.textContent = 'Searching…'
   try {
     const result = await post('/api/query', body)
     if (request !== latest) return
-    show(result.search, body)
+    show(result.search, body, result.calls, result.answer)
     showAnswer(result)
-    showCost(result.calls)
   } catch (error) {
     if (request !== latest) return
     status.textContent = ''
-    results.replaceChildren()
-    notice.replaceChildren()
     answerBody.replaceChildren(element('ds-alert', { variant: 'danger', label: 'No answer from Claude' }, error.message))
   }
 }
@@ -101,17 +110,31 @@ function showAnswer({ answer, search }) {
   answerBody.replaceChildren(...parts)
 }
 
-// What this one question used. Searches that don't involve Claude are free and get no card.
+// What this one question used, by step
 function showCost(calls) {
-  if (!calls.length) return
   const total = (key) => calls.reduce((sum, call) => sum + call[key], 0)
-  const card = element('ds-card', { label: `This question cost ${dollars(total('cost'), 4)}` })
-  card.append(
-    element('p', { class: 'muted' }, `${count(total('input_tokens'))} tokens in, ${count(total('output_tokens'))} tokens out.`),
-    table({ 'aria-label': 'Cost by step' }, ['Step', 'Model', 'Tokens in', 'Tokens out', 'Time', 'Cost'], 2,
-      calls.map((c) => [JOBS[c.purpose] ?? c.purpose, c.model, count(c.input_tokens), count(c.output_tokens), `${(c.milliseconds / 1000).toFixed(1)} s`, dollars(c.cost, 5)])),
-  )
-  costCard.replaceChildren(card)
+  const note = (text) => element('p', { class: 'muted' }, text)
+  outcome.hidden = costSection.hidden = false
+  document.getElementById('cost-title').textContent = calls.length ? `This question cost ${dollars(total('cost'), 4)}` : 'This search was free'
+  document.getElementById('cost-body').replaceChildren(...(calls.length
+    ? [
+        table({ 'aria-label': 'Cost by step' }, ['Step', 'Tokens in', 'Tokens out', 'Time', 'Cost'], 1,
+          calls.map((c) => [twoLines(JOBS[c.purpose] ?? c.purpose, c.model), count(c.input_tokens), count(c.output_tokens), seconds(c.milliseconds), dollars(c.cost, 5)])),
+        note(`${count(total('input_tokens'))} tokens in, ${count(total('output_tokens'))} tokens out. Searching Postgres is free.`),
+      ]
+    : [note('It made no calls to Claude. Rewording, reranking, and answering do.')]))
+}
+
+const seconds = (milliseconds) => `${(milliseconds / 1000).toFixed(1)} s`
+
+// Shows a step that Claude did. Returns false if it wasn't part of this question.
+function showStep(name, calls, note) {
+  const call = calls.find((c) => c.purpose === name)
+  step(name).hidden = !call
+  if (!call) return false
+  step(name).querySelector('.step-facts').textContent = `${call.model}, ${seconds(call.milliseconds)}, ${dollars(call.cost, 5)}`
+  step(name).querySelector('.step-note').textContent = `${note} ${count(call.input_tokens)} tokens in, ${count(call.output_tokens)} out.`
+  return true
 }
 
 function citation(marker, hit) {
@@ -123,19 +146,25 @@ function citation(marker, hit) {
   return link
 }
 
-function show(result, { mode, method, metric, k }) {
+function show(result, { mode, method, metric, k }, calls, answer) {
   const how = {
     vector: result.used_index ? 'walked the HNSW graph' : 'compared every chunk',
     keyword: 'matched words',
   }[mode] ?? 'compared every chunk and matched words'
-  status.textContent =
-    `Postgres ${how} in ${result.search_ms.toFixed(1)} ms. Embedding the question took ${result.embed_ms.toFixed(0)} ms.` +
-    (result.rewrites.length ? ` Claude's help took ${(result.claude_ms / 1000).toFixed(1)} s.` : '')
+  status.textContent = `Postgres ${how} in ${result.search_ms.toFixed(1)} ms. Embedding the question took ${result.embed_ms.toFixed(0)} ms.`
+  step('search').querySelector('h3').textContent = SEARCHES[mode] ?? 'Search by meaning and keyword'
+  step('search').querySelector('.step-facts').textContent = `Postgres, ${seconds(result.embed_ms + result.search_ms)}${calls.some((c) => c.purpose === 'embed') ? '' : ', free'}`
+
+  showStep('rewrite', calls, 'Claude wrote other wordings to search alongside yours.')
+  document.getElementById('rewrites').replaceChildren(...result.rewrites.map((text) => element('li', {}, text)))
+  const added = result.hits.filter((hit) => hit.neighbor).length
+  const context = added ? ` Chunks marked "Next to a result" were added for context.` : ''
+  const reranked = showStep('rerank', calls, `Claude put the most useful chunks first.${context}`)
+  showStep('answer', calls, `Claude read the chunks and cited ${answer?.citations.length || 'none'} of them.`)
+  showCost(calls)
 
   if (mode !== 'vector') {
-    if (result.rewrites.length) showNotice('info', 'Also searched for', result.rewrites.join('; '))
-    else if (result.hits.length) notice.replaceChildren()
-    else showNotice('info', 'No chunk shares a word with the question', 'Try other words, or search by meaning.')
+    if (!result.hits.length) showNotice('info', 'No chunk shares a word with the question', 'Try other words, or search by meaning.')
   } else if (method === 'hnsw' && !result.used_index) {
     showNotice('info', 'Postgres skipped the index',
       metric === 'cosine'
@@ -146,11 +175,11 @@ function show(result, { mode, method, metric, k }) {
     showNotice('warning', `HNSW missed ${result.missed.length} of the true top ${k}`, `Exact search also finds: ${missed}`)
   } else if (method === 'hnsw') {
     showNotice('success', `HNSW found all of the true top ${k}`, 'Exact search returns the same chunks.')
-  } else {
-    notice.replaceChildren()
   }
 
-  results.replaceChildren(...result.hits.map((hit, i) => resultItem(hit, i, result.rewrites.length > 0)))
+  // The list shows the final order, so it belongs to the last step that changed it.
+  step(reranked ? 'rerank' : 'search').append(results)
+  results.replaceChildren(...result.hits.map((hit, i) => resultItem(hit, i, result.rewrites.length > 0, answer?.citations.includes(i + 1))))
   focusOnMap(null)
   showOnMap(result)
 }
@@ -160,30 +189,48 @@ function showNotice(variant, label, message) {
   notice.replaceChildren(alert)
 }
 
-function resultItem(hit, i, reworded) {
+// Where an OKF concept's knowledge came from. Only web addresses become links: a source can also be a path or a description.
+function sourcesLine(sources) {
+  const line = element('p', { class: 'path muted' }, sources.length > 1 ? 'Sources: ' : 'Source: ')
+  sources.forEach(({ title, resource }, i) => {
+    if (i) line.append('; ')
+    line.append(/^https?:\/\//.test(resource) ? element('a', { href: resource, target: '_blank', rel: 'noopener' }, title) : title)
+  })
+  return line
+}
+
+function resultItem(hit, i, reworded, cited) {
   const path = hit.section_path.split(' > ')
-  // A badge can't wrap, so a long title is cut there and the path below keeps it in full.
-  const long = hit.title.length > TITLE_LENGTH
-  const title = long ? `${hit.title.slice(0, TITLE_LENGTH).trimEnd()}…` : hit.title
+  const parents = path.slice(0, -1).join(' > ')
   const excerpt = element('p', { class: 'excerpt short' }, hit.text.replace(/\n{2,}/g, '\n').replaceAll('**', ''))
-  const toggle = element('ds-button', { slot: 'actions', variant: 'tertiary', size: 'small' }, 'Show full chunk')
+  const toggle = element('ds-button', { variant: 'tertiary', size: 'small' }, 'Show full chunk')
   toggle.addEventListener('click', () => {
     const short = excerpt.classList.toggle('short')
     toggle.textContent = short ? 'Show full chunk' : 'Show less'
   })
-  const facts = element('div', { class: 'facts' })
-  facts.append(element('ds-badge', { variant: 'accent' }, title), element('ds-badge', { variant: 'info' }, TYPES[hit.doc_type] ?? hit.doc_type))
+  const head = element('div', { class: 'chunk-head' })
+  head.append(element('h4', {}, path.at(-1)))
+  if (cited) head.append(element('ds-badge', { variant: 'accent' }, 'Cited'))
+  head.append(
+    element('ds-badge', {}, CATALOGS[hit.catalog] ?? hit.catalog),
+    element('ds-badge', { variant: 'info' }, TYPES[hit.doc_type] ?? hit.doc_type),
+  )
   // After rewording, each distance is to the wording that found the chunk, so they can't be compared.
-  if (!reworded) facts.append(element('ds-badge', {}, `Distance ${hit.distance.toFixed(3)}`))
-  if (!hit.access_groups.includes('everyone')) facts.append(element('ds-badge', {}, `Restricted: ${hit.access_groups.join(', ')}`))
-  if (hit.neighbor) facts.append(element('ds-badge', {}, 'Next to a result'))
-  if (hit.legacy) facts.append(element('ds-badge', { variant: 'warning' }, 'Old version'))
+  if (!reworded) head.append(element('ds-badge', {}, `Distance ${hit.distance.toFixed(3)}`))
+  if (!hit.access_groups.includes('everyone')) head.append(element('ds-badge', {}, `Restricted: ${hit.access_groups.join(', ')}`))
+  if (hit.neighbor) head.append(element('ds-badge', {}, 'Next to a result'))
+  if (hit.legacy) head.append(element('ds-badge', { variant: 'warning' }, 'Old version'))
+  const replacement = hit.concept?.superseded_by
+  if (hit.concept) head.append(element('ds-badge', {}, hit.concept.type))
+  if (replacement) head.append(element('ds-badge', { variant: 'warning' }, `Replaced by ${replacement.title ?? replacement.path}`))
 
-  const card = element('ds-card', { label: `${i + 1}. ${path.at(-1)}` })
-  card.append(element('p', { class: 'path muted' }, path.slice(long ? 0 : 1, -1).join(' > ') || hit.source_uri), facts, excerpt, toggle)
-
+  const chunk = element('div', { class: 'chunk' })
+  // A chunk directly under the document's title has no section in between, so its file helps to place it.
+  chunk.append(head, element('p', { class: 'path muted' }, path.length > 2 ? parents : [parents, `(${hit.source_uri})`].join(' ').trim()))
+  if (hit.concept?.sources.length) chunk.append(sourcesLine(hit.concept.sources))
+  chunk.append(excerpt)
   const item = element('li', { id: `chunk-${hit.chunk_id}` })
-  item.append(card)
+  item.append(element('span', { class: 'rank' }, i + 1), chunk, toggle)
   item.addEventListener('pointerenter', () => focusOnMap(hit.chunk_id))
   item.addEventListener('pointerleave', () => focusOnMap(null))
   return item
@@ -197,11 +244,10 @@ document.getElementById('ask').addEventListener('click', () => {
   if (form.reportValidity()) runAnswer()
 })
 // Settings re-run the search at once, so their effect is easy to compare. The two Claude options cost a fraction of a cent per search.
-form.querySelector('.settings').addEventListener('change', (event) => {
+document.getElementById('settings').addEventListener('change', (event) => {
   if (event.target === field('user')) {
     // Nothing the previous user could see may stay on screen.
-    results.replaceChildren()
-    notice.replaceChildren()
+    startOver('Run a search to see results.')
     answerBody.replaceChildren()
     showMap()
     loadCorpus(user())
@@ -210,7 +256,7 @@ form.querySelector('.settings').addEventListener('change', (event) => {
   field('metric').toggleAttribute('disabled', !vector)
   field('method').toggleAttribute('disabled', !vector)
   field('ef_search').toggleAttribute('disabled', !vector || field('method').value !== 'hnsw')
-  if (status.textContent !== 'Run a search to see results.') runSearch()
+  if (searched) runSearch()
 })
 
 function showMap() {
@@ -219,7 +265,9 @@ function showMap() {
   })
 }
 
-customElements.whenDefined('ds-select').then(() => {
+customElements.whenDefined('ds-select').then(async () => {
   showMap()
+  // Before the corpus, so its table can show catalog titles. If this fails, the corpus explains why.
+  await loadCatalogs(field('catalog')).catch(() => {})
   loadCorpus(user())
 })

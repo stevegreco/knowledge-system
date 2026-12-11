@@ -9,10 +9,10 @@ from conftest import claude_saying
 from knowledge import usage
 from knowledge.answer import answer
 from knowledge.claude import AnswerError
-from knowledge.config import DATABASE_URL, SCHEMA
+from knowledge.config import DATABASE_URL, SCHEMA_SQL
 from knowledge.query_log import log_query
 
-real_record = usage.record
+real_record, real_record_embedding = usage.record, usage.record_embedding
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def conn(recorded, monkeypatch):
         conn.execute("DROP SCHEMA IF EXISTS test_usage CASCADE")
         conn.execute("CREATE SCHEMA test_usage")
         conn.execute("SET search_path TO test_usage, public")
-        conn.execute(SCHEMA.read_text())
+        conn.execute(SCHEMA_SQL)
         monkeypatch.setattr(usage, "record", real_record)
         monkeypatch.setattr(usage, "DATABASE_URL", DATABASE_URL + "?options=-csearch_path%3Dtest_usage,public")
         yield conn
@@ -31,12 +31,12 @@ def conn(recorded, monkeypatch):
 def test_a_call_is_recorded_with_its_tokens_and_cost(conn):
     with usage.track("eval", "my-run") as trace:
         answer("q", [], claude_saying('{"answered": true, "answer": "Yes."}'), model="claude-sonnet-5-5")
-        log_query(conn, trace, "employee", "eval", "q", "hybrid")
+        log_query(conn, trace, "employee", "eval", "q", "hybrid", ["company"])
     columns = "trace, caller, run, purpose, model, input_tokens, output_tokens, thinking_tokens, cost_usd"
     assert conn.execute(f"SELECT {columns} FROM llm_calls").fetchall() == [
         (trace, "eval", "my-run", "answer", "claude-sonnet-5-5", 1_000_000, 100_000, 40_000, 3)  # $2 in, $1 out
     ]
-    assert conn.execute("SELECT cost_usd FROM query_log").fetchone() == (3,)
+    assert conn.execute("SELECT cost_usd, catalogs FROM query_log").fetchone() == (3, ["company"])
 
 
 def test_a_question_gets_only_its_own_calls(conn):
@@ -77,3 +77,13 @@ def test_a_call_that_never_got_a_reply_costs_nothing(conn):
     with pytest.raises(AnswerError, match="reached"):
         answer("q", [], client)
     assert conn.execute("SELECT error, cost_usd FROM llm_calls").fetchall() == [("APIConnectionError", 0)]
+
+
+def test_a_voyage_call_is_counted_but_is_not_incomplete(conn, monkeypatch):
+    monkeypatch.setattr(usage, "record_embedding", real_record_embedding)
+    with usage.track("ui") as trace:
+        usage.record_embedding("voyage-4-large", 200, 1_000_000)
+        usage.record_embedding("voyage-4-large", 100, error="HTTP 429")
+    assert [(c["purpose"], c["cost"]) for c in usage.calls(conn, trace)] == [("embed", 0.12), ("embed", 0)]
+    r = usage.report(conn)
+    assert (r["calls"], r["incomplete"], r["cost"]) == (2, 1, 0.12)

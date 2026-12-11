@@ -1,4 +1,8 @@
+import os
 from types import SimpleNamespace
+
+# Before anything imports the settings: the tests use the local model, whatever .env says, so they never call Voyage.
+os.environ |= {"EMBEDDING_MODEL": "BAAI/bge-small-en-v1.5", "EMBEDDING_DIMENSIONS": "384"}
 
 import pytest
 
@@ -10,6 +14,7 @@ def recorded(monkeypatch):
     """Keeps made-up calls out of the real llm_calls table. Tests can inspect them here instead."""
     calls = []
     monkeypatch.setattr(usage, "record", lambda *args, **kwargs: calls.append((args, kwargs)))
+    monkeypatch.setattr(usage, "record_embedding", lambda *args, **kwargs: calls.append((args, kwargs)))
     return calls
 
 

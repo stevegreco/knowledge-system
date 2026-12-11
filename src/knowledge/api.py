@@ -8,13 +8,14 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field, StringConstraints
 
 from knowledge.answer import Answer, answer
 from knowledge.claude import AnswerError
-from knowledge.config import ANSWER_MODE, EF_SEARCH, RETRIEVAL_MODE, TOP_K, USERS
+from knowledge.config import ALL_CATALOGS, ANSWER_MODE, CATALOGS, EF_SEARCH, RETRIEVAL_MODE, TOP_K, USERS
 from knowledge.corpus import Corpus, corpus
 from knowledge.embed import embed_query
 from knowledge.projection import current_projection
@@ -52,6 +53,8 @@ WhoAsks = Annotated[Asker, Depends(identify)]
 class SearchRequest(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     k: int = Field(TOP_K, ge=1, le=50)
+    # What to search. Unlike the user, the caller may pick freely: the groups still decide what comes back.
+    catalogs: list[Literal[*CATALOGS]] = Field(ALL_CATALOGS, min_length=1)
     # Left out: RETRIEVAL_MODE for /search, ANSWER_MODE for /query. rewrite and rerank cost a little.
     mode: Literal["vector", "keyword", "hybrid", "rewrite", "rerank"] | None = None
     # The rest only applies to vector mode.
@@ -61,9 +64,9 @@ class SearchRequest(BaseModel):
 
 
 class Call(BaseModel):
-    """One call to Claude, as recorded in llm_calls."""
+    """One call to Claude or Voyage, as recorded in llm_calls."""
 
-    purpose: str  # rewrite, rerank, or answer
+    purpose: str  # embed, rewrite, rerank, or answer
     model: str
     input_tokens: int
     output_tokens: int
@@ -80,7 +83,7 @@ class SearchResponse(BaseModel):
     rewrites: list[str]  # other wordings that were searched too
     claude_ms: float  # time spent rewriting and reranking
     position: tuple[float, float]  # the question on the 2D map
-    calls: list[Call] = []  # what rewriting and reranking used; empty for a free search
+    calls: list[Call] = []  # what rewriting, reranking, and hosted embedding used; empty for a free search
 
 
 class QueryResponse(BaseModel):
@@ -103,18 +106,18 @@ def run_search(
     started = time.perf_counter()
     vector = embed_query(request.question)
     embed_ms = (time.perf_counter() - started) * 1000
-    missed = []
+    catalogs, missed = request.catalogs, []
     if mode == "vector":
         exact = request.method == "exact"
-        result = search(conn, vector, groups, request.k, request.metric, exact, request.ef_search)
+        result = search(conn, vector, groups, request.k, request.metric, exact, request.ef_search, catalogs=catalogs)
         if not exact:
             found = {h.chunk_id for h in result.hits}
-            truth = search(conn, vector, groups, request.k, request.metric, exact=True).hits
+            truth = search(conn, vector, groups, request.k, request.metric, exact=True, catalogs=catalogs).hits
             missed = [h for h in truth if h.chunk_id not in found]
     else:
-        result = retrieve(conn, request.question, vector, mode, groups, request.k)
+        result = retrieve(conn, request.question, vector, mode, groups, request.k, catalogs=catalogs)
     if with_neighbors:
-        result.hits += neighbors(conn, vector, groups, result.hits)
+        result.hits += neighbors(conn, vector, groups, result.hits, catalogs=catalogs)
     return result, SearchResponse(
         hits=result.hits,
         used_index=result.used_index,
@@ -141,7 +144,9 @@ def post_query(request: SearchRequest, asker: WhoAsks) -> QueryResponse:
 
 def handle(request: SearchRequest, asker: Asker, mode: str, with_answer: bool) -> SearchResponse | QueryResponse:
     """Both endpoints go through here, so neither can skip the filter or the log."""
-    entry = dict(username=asker.username, caller=asker.caller, question=request.question, mode=mode)
+    entry = dict(
+        username=asker.username, caller=asker.caller, question=request.question, mode=mode, catalogs=request.catalogs
+    )
     with connect() as conn, track(asker.caller) as trace:
         entry["trace"] = trace
         try:
@@ -151,7 +156,7 @@ def handle(request: SearchRequest, asker: Asker, mode: str, with_answer: bool) -
             entry |= dict(found=found, search_ms=(searched - started) * 1000)
             response.calls = [Call(**call) for call in calls(conn, trace)]
             if with_answer:
-                result = answer(request.question, found.hits)
+                result = answer(request.question, found.hits, catalogs=request.catalogs)
                 answer_ms = (time.perf_counter() - searched) * 1000
                 entry |= dict(answer=result, answer_ms=answer_ms)
                 response = QueryResponse(
@@ -181,9 +186,72 @@ def get_map(asker: WhoAsks) -> MapResponse:
     )
 
 
+class CatalogInfo(BaseModel):
+    name: str
+    title: str
+    description: str
+
+
+@app.get("/catalogs")
+def get_catalogs() -> list[CatalogInfo]:
+    """Every catalog there is to search. It needs no user: choosing a catalog never grants access."""
+    return [CatalogInfo(name=c.name, title=c.title or c.name, description=c.description) for c in CATALOGS.values()]
+
+
+class ConceptLink(BaseModel):
+    path: str
+    title: str
+    description: str
+
+
+class ConceptResponse(BaseModel):
+    catalog: str
+    path: str
+    title: str
+    concept: dict  # type, description, status, sources, and superseded_by when replaced
+    text: str  # the whole concept, as parsed
+    links: list[ConceptLink]  # only concepts this user may see; broken links are left out too
+
+
+# Visible means the user shares a group with it, the same rule as search: reading a concept is one more way in.
+CONCEPT_SQL = """
+    SELECT title, parsed_text, metadata->'concept' FROM documents
+    WHERE catalog = %(catalog)s AND source_uri = %(path)s AND access_groups && %(groups)s
+"""
+LINKS_SQL = """
+    SELECT source_uri, title, coalesce(metadata->'concept'->>'description', '') FROM documents
+    WHERE catalog = %(catalog)s AND source_uri = ANY(%(paths)s) AND access_groups && %(groups)s
+"""
+
+
+@app.get("/concept")
+def get_concept(catalog: str, path: str, asker: WhoAsks) -> ConceptResponse:
+    """One OKF concept by its address, and the concepts it links to. A lookup, not a search: no ranking, no Claude."""
+    started = time.perf_counter()
+    with connect() as conn:
+        row = conn.execute(CONCEPT_SQL, {"catalog": catalog, "path": path, "groups": asker.groups}).fetchone()
+        # A concept the user may not see gets the same reply as one that doesn't exist, so it can't be probed.
+        if not row or row[2] is None:
+            log_read(conn, asker, catalog, path, started, error="not found")
+            raise HTTPException(404, f"No concept {path} in {catalog}.")
+        title, text, concept = row
+        order = concept.pop("links", [])
+        found = {p: ConceptLink(path=p, title=t, description=d) for p, t, d in conn.execute(
+            LINKS_SQL, {"catalog": catalog, "paths": order, "groups": asker.groups})}
+        log_read(conn, asker, catalog, path, started)
+    return ConceptResponse(catalog=catalog, path=path, title=title, concept=concept, text=text,
+                           links=[found[p] for p in order if p in found])
+
+
+def log_read(conn, asker: Asker, catalog: str, path: str, started: float, error: str | None = None) -> None:
+    """Reads go in the query log too, so an agent's whole path to an answer can be traced."""
+    log_query(conn, uuid4(), asker.username, asker.caller, f"{catalog}/{path}", "read", [catalog],
+              search_ms=(time.perf_counter() - started) * 1000, error=error)
+
+
 @app.get("/corpus")
 def get_corpus(asker: WhoAsks) -> Corpus:
-    """What was ingested: documents and chunks by section and type, for what the user may see."""
+    """What was ingested: documents and chunks by catalog, section, and type, for what the user may see."""
     with connect() as conn:
         return corpus(conn, asker.groups)
 

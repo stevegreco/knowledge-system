@@ -19,6 +19,7 @@ def log_query(
     caller: str,
     question: str,
     mode: str,
+    catalogs: list[str],
     found: SearchResult | None = None,
     search_ms: float | None = None,
     answer: Answer | None = None,
@@ -26,12 +27,12 @@ def log_query(
     error: str | None = None,
 ) -> None:
     conn.execute(
-        """INSERT INTO query_log (trace, username, caller, question, mode, rewrites, chunk_ids, search_ms,
+        """INSERT INTO query_log (trace, username, caller, question, mode, catalogs, rewrites, chunk_ids, search_ms,
                                   answered, answer, citations, answer_ms, cost_usd, error)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                    (SELECT coalesce(sum(cost_usd), 0) FROM llm_calls WHERE trace = %s), %s)""",
         (
-            trace, username, caller, question, mode,
+            trace, username, caller, question, mode, catalogs,
             found.rewrites if found else [],
             [h.chunk_id for h in found.hits] if found else [],
             search_ms,

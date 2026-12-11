@@ -1,4 +1,4 @@
-"""Records the tokens and cost of every call to Claude, in the llm_calls table."""
+"""Records the tokens and cost of every call to Claude and Voyage, in the llm_calls table."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -34,12 +34,11 @@ def cost(model: str, input_tokens: int, output_tokens: int) -> float:
 
 
 def record(purpose: str, model: str, effort: str, milliseconds: float, response: Any = None, error: str | None = None) -> None:
-    caller, run, trace = _current.get()
     used = response.usage if response else None
     tokens_in, tokens_out = (used.input_tokens, used.output_tokens) if used else (0, 0)
     details = used.output_tokens_details if used else None
     row = {
-        "trace": trace, "caller": caller, "run": run, "purpose": purpose, "model": model, "effort": effort,
+        "purpose": purpose, "model": model, "effort": effort,
         "input_tokens": tokens_in,
         "cache_write_tokens": used.cache_creation_input_tokens or 0 if used else 0,
         "cache_read_tokens": used.cache_read_input_tokens or 0 if used else 0,
@@ -51,6 +50,21 @@ def record(purpose: str, model: str, effort: str, milliseconds: float, response:
         "message_id": response.id if response else None,
         "error": error,
     }  # fmt: skip
+    _save(row)
+
+
+def record_embedding(model: str, milliseconds: float, tokens: int = 0, error: str | None = None) -> None:
+    """A call to Voyage. The local model costs nothing, so it isn't recorded."""
+    _save({
+        "purpose": "embed", "model": model, "effort": "", "input_tokens": tokens, "cache_write_tokens": 0,
+        "cache_read_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "milliseconds": milliseconds,
+        "cost_usd": cost(model, tokens, 0), "error": error,
+    })  # fmt: skip
+
+
+def _save(row: dict) -> None:
+    caller, run, trace = _current.get()
+    row = {"trace": trace, "caller": caller, "run": run, **row}
     # Its own connection, so the row is saved whatever happens to the request it belongs to.
     with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
         conn.execute(
@@ -84,7 +98,7 @@ def report(conn: psycopg.Connection, month: str | None = None) -> dict:
         "months": [r["month"] for r in query(f"SELECT DISTINCT to_char({_UTC}, 'YYYY-MM') AS month FROM llm_calls ORDER BY 1 DESC")],
         "budget": MONTHLY_BUDGET,
         **query(f"""SELECT count(*) AS calls, coalesce(sum(cost_usd), 0)::float AS cost, min(called_at) AS since,
-                           count(*) FILTER (WHERE stop_reason IS DISTINCT FROM 'end_turn') AS incomplete {_MONTH}""")[0],
+                           count(*) FILTER (WHERE error IS NOT NULL OR purpose <> 'embed' AND stop_reason IS DISTINCT FROM 'end_turn') AS incomplete {_MONTH}""")[0],
         "by_day": query(f"SELECT {_UTC}::date AS day, model, {_TOTALS} {_MONTH} GROUP BY 1, 2 ORDER BY 1 DESC, 2"),
         # Averages per call. Calls that never got a reply would pull them down.
         "by_job": query(f"""SELECT purpose, model, effort, count(*) AS calls, avg(input_tokens)::int AS input_tokens,

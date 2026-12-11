@@ -34,86 +34,239 @@ ul {
   line-height: var(--ds-semantic-typography-body-sm-line-height);
 }
 
-#search,
-section,
-#results {
+section {
   display: grid;
   gap: var(--ds-primitives-space-4);
   align-content: start;
   min-width: 0;
 }
 
-.question {
+/* Search page: settings on the left, the question and its results on the right */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-primitives-space-3) var(--ds-primitives-space-6);
+  padding: var(--ds-primitives-space-4) var(--ds-primitives-space-6);
+  border-bottom: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
+}
+
+.workbench {
+  display: grid;
+  grid-template-columns: 16.5rem minmax(0, 1fr);
+}
+
+.lab main {
+  grid-column: 2;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: var(--ds-primitives-space-6);
+  gap: var(--ds-primitives-space-6);
+  align-content: start;
+}
+
+aside {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--ds-primitives-space-6);
+  background: var(--ds-semantic-color-background-sunken);
+}
+
+aside,
+#settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-primitives-space-6);
+  align-content: start;
+}
+
+aside section {
+  gap: var(--ds-primitives-space-3);
+}
+
+.bar h1 {
+  font-size: var(--ds-semantic-typography-heading-sm-font-size);
+  line-height: var(--ds-semantic-typography-heading-sm-line-height);
+}
+
+aside :is(h2, h3),
+h4 {
+  margin: 0;
+  font-family: var(--ds-semantic-typography-title-font-family);
+  font-size: var(--ds-semantic-typography-title-font-size);
+  font-weight: var(--ds-semantic-typography-title-font-weight);
+  line-height: var(--ds-semantic-typography-title-line-height);
+  letter-spacing: var(--ds-semantic-typography-title-letter-spacing);
+}
+
+h3 {
+  margin: 0;
+}
+
+#search {
   display: grid;
   grid-template-columns: 1fr auto auto;
   gap: var(--ds-primitives-space-3);
   align-items: end;
 }
 
-.settings {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--ds-primitives-space-4);
+/* The answer and its cost. Without an answer, the cost stands alone. */
+#outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--ds-primitives-space-6);
 }
 
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--ds-primitives-space-8);
+#answer {
+  flex: 3 1 26rem;
+  box-sizing: border-box;
+  padding: var(--ds-primitives-space-6);
+  border: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
+  border-radius: var(--ds-semantic-radius-surface);
+  background: var(--ds-semantic-color-background-surface);
 }
 
-.map {
-  position: sticky;
-  top: var(--ds-primitives-space-6);
-  align-self: start;
+#cost {
+  flex: 2 1 24rem;
+}
+
+#cost,
+#cost-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-primitives-space-3);
+}
+
+#cost :is(th, td) {
+  padding-inline: var(--ds-primitives-space-2);
+}
+
+/* The panel is narrow, so section names wrap */
+#corpus :is(th, td) {
+  padding-inline: var(--ds-primitives-space-1);
+}
+
+#corpus tbody th {
+  white-space: normal;
+}
+
+.two-lines {
+  display: grid;
+}
+
+/* Steps, numbered by the browser so that hidden ones don't count */
+#steps {
+  counter-reset: step;
+}
+
+#steps > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-primitives-space-3);
+  padding: 0 0 var(--ds-primitives-space-8) var(--ds-primitives-space-12);
+  counter-increment: step;
+}
+
+#steps > li::before {
+  content: counter(step);
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  width: var(--ds-primitives-space-8);
+  height: var(--ds-primitives-space-8);
+  border-radius: var(--ds-semantic-radius-pill);
+  background: var(--ds-semantic-color-background-brand-muted);
+  font-weight: var(--ds-semantic-typography-title-font-weight);
+}
+
+/* The line to the next step, if one is showing */
+#steps > li:has(~ li:not([hidden]))::after {
+  content: '';
+  position: absolute;
+  top: var(--ds-primitives-space-10);
+  bottom: var(--ds-primitives-space-2);
+  left: var(--ds-primitives-space-4);
+  width: 2px;
+  translate: -50%;
+  background: var(--ds-semantic-color-border-subtle);
+}
+
+.step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-primitives-space-1) var(--ds-primitives-space-4);
+}
+
+#rewrites {
+  padding-left: var(--ds-primitives-space-5);
+  list-style: disc;
 }
 
 @media (max-width: 56rem) {
-  .columns {
+  .workbench {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .map {
-    position: static;
+  .lab main,
+  aside {
+    grid-area: auto;
   }
 }
 
 @media (max-width: 40rem) {
-  .question {
+  #search {
     grid-template-columns: auto 1fr;
     justify-items: start;
   }
 
-  .question ds-text-field {
+  #search ds-text-field {
     grid-column: 1 / -1;
     justify-self: stretch;
   }
 }
 
 /* Corpus totals */
+#corpus {
+  padding-top: var(--ds-primitives-space-6);
+  border-top: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
+}
+
 #corpus-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ds-primitives-space-3);
-  max-width: 44rem;
 }
 
 .stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-primitives-space-4) var(--ds-primitives-space-8);
+  display: grid;
+  gap: var(--ds-primitives-space-1);
   margin: 0;
+}
+
+.stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-primitives-space-2);
 }
 
 .stats dd {
   margin: 0;
-  font-size: var(--ds-semantic-typography-heading-md-font-size);
-  line-height: var(--ds-semantic-typography-heading-md-line-height);
+  font-size: var(--ds-semantic-typography-body-sm-font-size);
   font-variant-numeric: tabular-nums;
 }
 
 /* Answer */
-section[hidden] {
-  display: none;
+[hidden],
+#steps > li[hidden] {
+  display: none !important;
 }
 
 #answer-body {
@@ -126,45 +279,97 @@ section[hidden] {
   white-space: pre-line;
 }
 
-#results li {
-  scroll-margin-top: var(--ds-primitives-space-6);
+/* Chunks */
+#results {
+  border: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
   border-radius: var(--ds-semantic-radius-surface);
+  background: var(--ds-semantic-color-background-surface);
+  font-size: var(--ds-semantic-typography-body-sm-font-size);
+  line-height: var(--ds-semantic-typography-body-sm-line-height);
+}
+
+#results:empty {
+  display: none;
+}
+
+#results li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: var(--ds-primitives-space-2) var(--ds-primitives-space-3);
+  align-items: start;
+  padding: var(--ds-primitives-space-3) var(--ds-primitives-space-4);
+  scroll-margin-top: var(--ds-primitives-space-6);
+}
+
+#results li + li {
+  border-top: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
 }
 
 /* The chunk a citation points to */
 #results li:target {
-  outline: 2px solid var(--ds-semantic-color-border-brand-muted);
-  outline-offset: 2px;
+  border-radius: var(--ds-semantic-radius-surface);
+  outline: 2px solid var(--ds-semantic-color-border-focus);
+  outline-offset: -2px;
 }
 
-/* Result cards */
-.path {
+.rank {
+  line-height: var(--ds-primitives-space-6);
+}
+
+.chunk {
+  display: grid;
+  gap: var(--ds-primitives-space-1);
+}
+
+.chunk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-primitives-space-1) var(--ds-primitives-space-2);
+}
+
+.path,
+.excerpt,
+h4 {
   overflow-wrap: anywhere;
 }
 
 .excerpt {
-  margin-top: var(--ds-primitives-space-2);
   white-space: pre-line;
-  overflow-wrap: anywhere;
 }
 
 .excerpt.short {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  white-space: normal;
 }
 
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-primitives-space-2);
-  margin-top: var(--ds-primitives-space-2);
+@media (max-width: 40rem) {
+  #results ds-button {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 
 /* Map */
+.map {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-primitives-space-4) var(--ds-primitives-space-6);
+}
+
+.map-text {
+  flex: 1 1 15rem;
+  display: grid;
+  gap: var(--ds-primitives-space-3);
+}
+
 .plot {
   position: relative;
+  flex: 0 1 20rem;
   border: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
   border-radius: var(--ds-semantic-radius-surface);
   background: var(--ds-semantic-color-background-surface);
@@ -228,22 +433,17 @@ canvas {
   background: var(--ds-semantic-color-border-strong);
 }
 
-/* Cost of one question */
-#cost {
-  max-width: 44rem;
-}
-
-#cost:empty {
-  display: none;
-}
-
-#cost .table-scroll {
-  margin-top: var(--ds-primitives-space-3);
-}
-
 /* Usage page */
 header nav {
   margin-bottom: var(--ds-primitives-space-3);
+}
+
+.usage-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--ds-primitives-space-4);
 }
 
 .usage-controls {
@@ -266,10 +466,41 @@ header nav {
   gap: var(--ds-primitives-space-8);
 }
 
+/* Two tables side by side when there is room */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
+  gap: var(--ds-primitives-space-8);
+}
+
+/* Drawn by hand, because the browser's own meter is green */
 meter {
+  appearance: none;
+  box-sizing: border-box;
   width: 100%;
-  max-width: 44rem;
-  height: var(--ds-primitives-space-4);
+  height: var(--ds-primitives-space-3);
+  border: var(--ds-semantic-border-width) solid var(--ds-semantic-color-border-subtle);
+  border-radius: var(--ds-semantic-radius-pill);
+  background: var(--ds-semantic-color-background-sunken);
+  overflow: hidden;
+}
+
+meter::-webkit-meter-inner-element {
+  grid-template-rows: 0 [line1] 1fr [line2] 0; /* Chrome draws the bar in the middle row, half as tall */
+}
+
+meter::-webkit-meter-bar {
+  border: 0;
+  background: none;
+}
+
+/* Two rules, because a browser drops a whole rule if it doesn't know one of its selectors */
+meter::-webkit-meter-optimum-value {
+  background: var(--ds-semantic-color-background-action-primary-default);
+}
+
+meter::-moz-meter-bar {
+  background: var(--ds-semantic-color-background-action-primary-default);
 }
 
 .table-scroll {
@@ -288,7 +519,7 @@ table {
 
 th,
 td {
-  padding: var(--ds-primitives-space-2) var(--ds-primitives-space-4);
+  padding: var(--ds-primitives-space-2) var(--ds-primitives-space-3);
   text-align: start;
   white-space: nowrap;
 }
@@ -304,4 +535,15 @@ tbody tr {
 .number {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+/* On a phone, every column of the cost table fits without scrolling */
+@media (max-width: 40rem) {
+  #cost :is(th, td) {
+    padding-inline: var(--ds-primitives-space-1);
+  }
+
+  #cost thead th {
+    white-space: normal;
+  }
 }

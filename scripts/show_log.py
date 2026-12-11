@@ -22,7 +22,7 @@ with connect() as conn:
     r = conn.execute("SELECT * FROM query_log WHERE id = %s", (int(sys.argv[1]),)).fetchone()
     if not r:
         sys.exit("No such question in the log.")
-    print(f"{r['question']}\n\nAsked by {r['username']} through {r['caller']}, {r['asked_at']:%Y-%m-%d %H:%M}, {r['mode']} search")
+    print(f"{r['question']}\n\nAsked by {r['username']} through {r['caller']}, {r['asked_at']:%Y-%m-%d %H:%M}, {r['mode']} search in {', '.join(r['catalogs'])}")
     print(f"Search {r['search_ms'] or 0:.0f} ms, answer {r['answer_ms'] or 0:.0f} ms, ${r['cost_usd']:.4f}")
     for c in conn.execute("SELECT * FROM llm_calls WHERE trace = %s ORDER BY id", (r["trace"],)):
         print(f"  {c['purpose']:8} {c['model']}: {c['input_tokens']:,} tokens in, {c['output_tokens']:,} out, "

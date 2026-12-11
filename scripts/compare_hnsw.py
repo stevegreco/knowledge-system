@@ -8,7 +8,7 @@ nearest chunks (from exact search) that HNSW also found.
 import json
 from statistics import mean, median
 
-from knowledge.config import ROOT, USERS
+from knowledge.config import ALL_CATALOGS, ROOT, USERS
 from knowledge.embed import embed_query
 from knowledge.search import METRICS, SEARCH_SQL, configure, connect, search
 
@@ -52,5 +52,5 @@ with connect() as conn:
             configure(conn, exact, 40)
             sql = "EXPLAIN (ANALYZE, COSTS OFF) " + SEARCH_SQL.format(op="<=>")
             print(f"\n--- {name} plan")
-            for (line,) in conn.execute(sql, {"vector": vectors[0], "groups": GROUPS, "k": K}):
+            for (line,) in conn.execute(sql, {"vector": vectors[0], "groups": GROUPS, "catalogs": ALL_CATALOGS, "k": K}):
                 print(line if len(line) < 120 else line[:100] + " ...")

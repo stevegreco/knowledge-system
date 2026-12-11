@@ -14,6 +14,7 @@ By the end, I should be able to explain and demonstrate:
 - Why hybrid search and reranking beat pure vector search in practice
 - How to expose a knowledge base to AI agents as MCP tools
 - How permission-aware retrieval keeps restricted content out of answers
+- How one system searches several bodies of knowledge, together or one at a time
 - How to operate the system: incremental re-ingestion, logging, and debugging bad answers
 
 ## Scope
@@ -22,7 +23,7 @@ The system ingests a public corpus that resembles enterprise content and serves 
 
 **In scope**
 
-- One public corpus with mixed formats (Markdown, HTML, PDF). Examples: an open-source project's docs and issues, a public company handbook, or a few companies' SEC filings
+- Public content in mixed formats (Markdown, HTML, PDF), grouped into catalogs: GitLab's company knowledge, its product docs, and knowledge bundles in the Open Knowledge Format (OKF), one catalog per bundle. Each search can cover one catalog, several, or all
 - Incremental ingestion with metadata on every chunk
 - A query API that returns answers with citations to source chunks
 - An MCP server so agents such as Claude Code and Cursor can search the knowledge base and get cited answers
@@ -35,7 +36,9 @@ The system ingests a public corpus that resembles enterprise content and serves 
 - UI features beyond search, vector inspection, cited answers, corpus totals, and a usage page with token and cost totals (no accounts, chat history, query log, or other admin screens)
 - Real authentication or SSO; permissions are simulated with test users and groups
 - Connectors to live SaaS systems such as Confluence, SharePoint, or Slack
-- Cloud deployment, autoscaling, and multi-tenant isolation
+- Cloud deployment, autoscaling, and multi-tenant isolation. A catalog is a search filter, not a tenant
+- Several versions of the same product docs, and a plugin system for catalogs. OKF bundles are the one exception: each describes itself, so they become catalogs without a hand-written entry
+- OKF attested computations (running a bundle's SQL or code), writing or editing bundles, and maintenance features such as stale-content reports and review workflows
 - Fine-tuning models
 
 ## Architecture
@@ -64,7 +67,7 @@ Six components, each testable on its own.
 
 ### 1. Ingest worker
 
-Starts as a CLI and later becomes a scheduled job. It is idempotent: re-running it only processes what changed.
+Starts as a CLI and later becomes a scheduled job. It is idempotent: re-running it only processes what changed. It works on one catalog at a time and never touches the others.
 
 1. Discover documents in the source and record the URI and last-modified time
 2. Hash content (SHA-256) and skip documents whose hash hasn't changed
@@ -72,7 +75,7 @@ Starts as a CLI and later becomes a scheduled job. It is idempotent: re-running 
 4. Chunk on headings, then by size (about 400 tokens, 10 to 15% overlap). Prepend the section path to each chunk before embedding. The total must stay under 512 tokens, because the embedding model ignores anything past that
 5. Embed in batches and record the embedding model name per chunk
 6. Upsert in one transaction: delete the document's old chunks, insert the new ones, update the hash
-7. Prune documents that disappeared from the source
+7. Prune documents that disappeared from the catalog's folder
 
 Failures are isolated per document and recorded in an ingest run log. Parsed text is stored, so re-chunking or re-embedding doesn't require re-parsing.
 
@@ -82,7 +85,7 @@ Postgres with pgvector. Holds documents, chunks, vectors, metadata, and run logs
 
 ### 3. Query API
 
-FastAPI. Embeds the question, retrieves the top-k chunks, builds a prompt that requires citations, calls the LLM, and returns the answer plus cited sources. For answers, it also adds the chunks on either side of each result, if they are in the same section. Every request names a test user. Searches only see the chunks that user may see, and every question is logged.
+FastAPI. Embeds the question, retrieves the top-k chunks, builds a prompt that requires citations, calls the LLM, and returns the answer plus cited sources. For answers, it also adds the chunks on either side of each result, if they are in the same section. Every request names a test user and can name the catalogs to search; the default is all. Searches only see the chunks that user may see, whatever the catalog, and every question is logged.
 
 ### 4. Evaluation harness
 
@@ -90,11 +93,11 @@ A script. Runs a set of golden questions through the API and reports retrieval h
 
 ### 5. MCP server
 
-A thin layer over the query API that exposes it as MCP tools: one that returns cited chunks for the calling agent to reason over, and one that returns a full cited answer. Because it calls the API rather than the database, agents get the same retrieval, permission filtering, and logging as everyone else.
+A thin layer over the query API that exposes it as MCP tools: one that returns cited chunks for the calling agent to reason over, and one that returns a full cited answer. Because it calls the API rather than the database, agents get the same retrieval, permission filtering, and logging as everyone else. An agent can choose the catalogs, but not the user.
 
 ### 6. Web UI
 
-A small Vite app in `ui/` built from Taproot web components and tokens. It only talks to the query API. It starts as a vector search lab (results with distances, exact vs. HNSW, a 2D map of the vectors) and gains a cited-answer view once `/query` exists. Totals at the top show what the corpus consists of, by type and section, for the chosen user.
+A small Vite app in `ui/` built from Taproot web components and tokens. It only talks to the query API. It starts as a vector search lab (results with distances, exact vs. HNSW, a 2D map of the vectors) and gains a cited-answer view once `/query` exists. The answer and its cost come first, then each step that led to it: reword, search, rerank, answer. A side panel holds the settings and shows what the corpus consists of, by type, section, and catalog, for the chosen user.
 
 ## Data model
 
@@ -102,15 +105,15 @@ Three core tables and two logs. Later phases add columns or JSONB keys rather th
 
 | Table | Key columns | Purpose |
 | --- | --- | --- |
-| `documents` | id, source_uri, title, doc_type, owner, content_hash, parsed_text, access_groups, updated_at | One row per source document; the hash drives incremental ingestion |
-| `chunks` | id, document_id, chunk_index, section_path, text, embedding (vector), embedding_model, metadata (JSONB), access_groups | The retrievable unit, with its own copy of who may see it |
-| `ingest_runs` | id, started_at, finished_at, seen, skipped, updated, deleted, failed, errors (JSONB) | Audit trail for each ingestion run |
-| `query_log` | id, asked_at, username, caller, question, mode, rewrites, chunk_ids, search_ms, answered, answer, citations, answer_ms, cost_usd, error | One row per question, to trace any answer |
+| `documents` | id, catalog, source_uri, title, doc_type, owner, content_hash, parsed_text, access_groups, updated_at | One row per source document, unique by catalog and path; the hash drives incremental ingestion |
+| `chunks` | id, catalog, document_id, chunk_index, section_path, text, embedding (vector), embedding_model, metadata (JSONB), access_groups | The retrievable unit, with its own copy of its catalog and who may see it |
+| `ingest_runs` | id, catalog, started_at, finished_at, seen, skipped, updated, deleted, failed, errors (JSONB) | Audit trail for each ingestion run |
+| `query_log` | id, asked_at, username, caller, question, mode, catalogs, rewrites, chunk_ids, search_ms, answered, answer, citations, answer_ms, cost_usd, error | One row per question, to trace any answer |
 | `llm_calls` | id, called_at, trace, caller, run, purpose, model, effort, token counts, milliseconds, cost_usd, stop_reason, error | One row per call to Claude, evals included; `trace` links it to its question |
 
 ## Roadmap
 
-There are four phases, and each ends with a measurable gate on the evaluation set. A phase doesn't start until the previous gate is met. The phases are broken into eight steps in [docs/learning-path.md](docs/learning-path.md).
+There are six phases, and each ends with a measurable gate on the evaluation set. A phase doesn't start until the previous gate is met. The phases are broken into fourteen steps in [docs/learning-path.md](docs/learning-path.md).
 
 | Phase | Deliverables | Exit gate |
 | --- | --- | --- |
@@ -118,6 +121,8 @@ There are four phases, and each ends with a measurable gate on the evaluation se
 | Agent access | MCP server with search and query tools; setup for Claude Code and Cursor | Claude Code and Cursor each answer golden questions through the MCP tools, with citations |
 | v2: Retrieval quality | Postgres full-text search; hybrid retrieval with reciprocal rank fusion; side-by-side eval report; a reranker if the report shows it is needed | The chosen setup beats the v1 baseline on retrieval hit rate |
 | v3: Enterprise controls | Access groups on chunks; query-time permission filtering; test users at three permission levels, including for MCP requests; query logging with latency and cost | Zero restricted chunks returned to unauthorized test users; every query traceable in logs |
+| v4: Knowledge catalogs | A catalog on every document and chunk; catalog choice in the API, MCP server, CLI, and UI; GitLab's product docs as a second catalog; golden questions for it | Company questions score no worse when every catalog is searched than when only theirs is; product baseline recorded; still zero leakage |
+| v5: OKF bundles | Each OKF bundle found and ingested as a catalog; concept front matter in chunk metadata, with status and original sources in citations; a `read_concept` tool for following links; golden questions for the bundles | Bundle baseline recorded and earlier scores no worse; an agent answers linked questions by following links; still zero leakage |
 
 ## Evaluation
 
@@ -176,7 +181,7 @@ Run every command from the repo root.
 make setup
 ```
 
-This installs the dependencies, creates `.env`, downloads the corpus (about 270 MB), starts Postgres on port 5432, and loads the corpus into it. The first run takes several minutes. It's safe to repeat: it keeps your `.env`, doesn't download the corpus again, and skips files that are already loaded.
+This installs the dependencies, creates `.env`, downloads the corpus (about 270 MB: the handbook and GitLab's product docs), starts Postgres on port 5432, and loads the corpus into it. The first run takes several minutes. It's safe to repeat: it keeps your `.env`, doesn't download the corpus again, and skips files that are already loaded.
 
 Two steps are manual:
 
@@ -197,6 +202,8 @@ To ask a question from the terminal instead (needs the database and the API key,
 uv run ask "How much is the DZ award worth?"
 ```
 
+It searches every catalog. To search one, add `--catalog company` or `--catalog gitlab-docs`.
+
 It asks as `employee`, the test user who can see the least. To ask as another, put `KNOWLEDGE_USER=people-partner` or `KNOWLEDGE_USER=executive` in front.
 
 Every question is logged. The log contains restricted answers, so it isn't available through the API:
@@ -213,13 +220,33 @@ To delete the database and start over, run `docker compose down -v`, then `make 
 
 | What changed | Run |
 | --- | --- |
-| Corpus files, `sql/schema.sql`, or `ACCESS_RULES` in `config.py` | `make ingest` |
-| Chunking, parsing, or the embedding model | `uv run ingest --force` |
+| Corpus files, `sql/schema.sql`, or a catalog's access rules in `config.py` | `make ingest` |
+| Chunking, parsing, a catalog's cleanup rules, or the embedding model | `uv run ingest --force` |
 | `.env` | Restart the API |
 
-`make corpus` updates the corpus to the latest handbook. That can change eval results, so compare runs on the same corpus.
+Both load every catalog. To load one, use `uv run ingest --catalog company`, with `--force` if needed. After changing the embedding model, reload them all: search refuses to run on vectors from two models.
 
-Most settings are in [src/knowledge/config.py](src/knowledge/config.py). An embedding model with a vector length other than 384 also needs a schema change.
+`make corpus` updates the corpus to the latest handbook and the latest fixes to the product docs. To move to another GitLab version, change `BRANCH` in [scripts/download_gitlab_docs.sh](scripts/download_gitlab_docs.sh) and the version in the catalog's description. That can change eval results, so compare runs on the same corpus.
+
+Most settings are in [src/knowledge/config.py](src/knowledge/config.py). An embedding model with a vector length other than 384 needs its own database.
+
+### Switch to a hosted embedding model
+
+`EMBEDDING_MODEL` picks the model, and a name that starts with `voyage-` uses Voyage's API. Each model gets its own database, so after the first load, switching only takes two settings. The chunks are the same for both.
+
+1. Set `VOYAGE_API_KEY` in `.env`. For a key limited to one region, such as the US, or a key from voyageai.com, also set `VOYAGE_URL` (see `config.py`).
+2. Add a payment method to the Voyage account. Without one, it allows 3 requests and 10,000 tokens a minute, and most of the load fails. The first 200 million tokens are still free.
+3. Create the database:
+
+```bash
+docker compose exec db createdb -U knowledge knowledge_voyage
+```
+
+4. In `.env`, set `EMBEDDING_MODEL=voyage-4-large` and end `DATABASE_URL` with `/knowledge_voyage`. Then run `make ingest` and restart the API. If documents failed, run it again: it only retries those.
+
+To switch back, restore both settings and restart the API. With only one of the two changed, search and ingest stop with an error.
+
+Every chunk and every question goes to Voyage, including restricted documents. MongoDB can use that data for training unless you turn it off in the Atlas organization settings. The usage report and the question log are kept per database, so add up both for the month's total.
 
 ### Explore and evaluate
 
@@ -230,7 +257,7 @@ Most settings are in [src/knowledge/config.py](src/knowledge/config.py). An embe
 | `uv run python scripts/compare_hnsw.py` | Compares HNSW with exact search: recall, speed, query plans |
 | `uv run python eval/check_golden.py` | Checks the golden questions against the corpus |
 | `uv run python eval/retrieval.py` | Reports retrieval hit rate @5. Add `--save NAME` to keep the result |
-| `uv run python eval/compare.py` | Compares the retrieval modes and overwrites `eval/results/v2-retrieval.md`. With `--claude`, it adds rewriting and reranking (about 6 cents) and overwrites `v3-retrieval.md` instead |
+| `uv run python eval/compare.py` | Compares the retrieval modes and overwrites `eval/results/v2-retrieval.md`. With `--claude`, it adds rewriting and reranking (about 11 cents) and overwrites `v3-retrieval.md` instead. `--save NAME` writes `NAME.md` and leaves both alone |
 | `uv run python eval/leakage.py` | Checks that no test user gets a chunk they may not see, through the API or MCP. The API must be running |
 | `uv run python scripts/usage.py` | Tokens and cost this month: by day and model, by job, and by who asked. The UI shows the same at http://localhost:5173/usage.html |
 | `uv run python scripts/check_usage.py` | Checks those numbers. With `--live`, it also compares them with Anthropic's token counter (about 2 cents) |
@@ -284,6 +311,9 @@ When testing with golden questions, tell the agent to use only the knowledge too
 - [x] **Focus:** embeddings and vector storage and search get the most depth, so they have their own step.
 - [x] **Grading:** by hand first. LLM-as-judge stays a stretch experiment.
 - [x] **Python tooling:** `uv`.
+- [x] **Catalogs:** `company` for the handbook, legal pages, and annual report, and `gitlab-docs` for the product. Another product later gets its own catalog. They are defined in `CATALOGS` in `config.py`. A catalog says what to search, and access groups say what a user may see, so choosing a catalog never grants access. All catalogs share the same tables, because separate ones make searching across them harder.
+- [x] **Product docs slice:** the `user`, `ci`, `security`, and `subscriptions` folders of `doc/` in the [GitLab repo](https://gitlab.com/gitlab-org/gitlab) (about 1,150 pages and 15,000 chunks; CC BY-SA 4.0). Downloaded as one archive per folder with `scripts/download_gitlab_docs.sh`, because GitLab often refuses to clone a repo this large. Pinned to a release branch, now 19.6, because the main branch describes unreleased features. The full docs are about 52,000 chunks, and two GraphQL reference pages make up 6,350 of them.
+- [x] **OKF bundles:** the enterprise plans 50 to 100 knowledge bundles in the [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format), so v5 makes each bundle a catalog. OKF packages knowledge but leaves finding it to the agent, which stops working at that many bundles. The stand-in is the seven bundles in [ghchinoy/okf-bundles](https://github.com/ghchinoy/okf-bundles) (CC0), pinned to one commit and downloaded with `scripts/download_okf_bundles.sh` into `data/raw/okf/`.
 
 ## Working principles
 

@@ -1,6 +1,6 @@
 import { element } from './element.js'
 
-export const JOBS = { answer: 'Answer', rerank: 'Rerank', rewrite: 'Rewrite' }
+export const JOBS = { answer: 'Answer', embed: 'Embed', rerank: 'Rerank', rewrite: 'Rewrite' }
 export const count = (n) => n.toLocaleString('en-US')
 export const dollars = (n, digits) => `$${n.toFixed(digits)}`
 
@@ -14,10 +14,21 @@ export function table(name, headers, labels, rows) {
   const body = node.createTBody()
   for (const cells of rows) {
     const row = body.insertRow()
-    cells.forEach((text, i) => row.append(element(i ? 'td' : 'th', { ...(i ? {} : { scope: 'row' }), ...kind(i) }, text)))
+    cells.forEach((content, i) => {
+      const cell = element(i ? 'td' : 'th', { ...(i ? {} : { scope: 'row' }), ...kind(i) })
+      cell.append(content)
+      row.append(cell)
+    })
   }
   // Focusable, so that a keyboard can scroll it sideways on a narrow screen.
   const scroller = element('div', { class: 'table-scroll', tabindex: 0, role: 'region', ...name })
   scroller.append(node)
   return scroller
+}
+
+// A cell with a name and a smaller line under it
+export function twoLines(name, detail) {
+  const node = element('div', { class: 'two-lines' })
+  node.append(element('span', {}, name), element('span', { class: 'muted' }, detail))
+  return node
 }

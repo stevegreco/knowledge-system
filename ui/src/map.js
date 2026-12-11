@@ -28,7 +28,7 @@ export async function loadMap(user) {
   reach = 1.05 * Math.max(...chunks.points.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))))
   const kept = Math.round(chunks.variance_kept * 100)
   note.textContent =
-    `${chunks.points.length.toLocaleString()} chunks, flattened from 384 dimensions to 2. ` +
+    `${chunks.points.length.toLocaleString()} chunks, flattened to 2 dimensions. ` +
     `The map keeps only ${kept}% of the variation, so results can look far apart here and still be true neighbors.`
   draw()
 }

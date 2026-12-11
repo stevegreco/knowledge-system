@@ -1,7 +1,9 @@
 # Run `make` to list the commands.
 
-# The last file the download script writes, so if it exists, the download finished.
+# The last file each download script writes, so if it exists, the download finished.
 CORPUS := data/raw/corpus/pdf/customer_dpa_05_01_26.pdf
+DOCS := data/raw/gitlab-docs/VERSION
+OKF := data/raw/okf/VERSION
 
 .PHONY: help setup install corpus db ingest dev api ui test stop
 
@@ -21,16 +23,24 @@ install: .env ## Install the Python and UI dependencies, and create .env if miss
 .env:
 	cp .env.example .env
 
-corpus: ## Download the corpus, or update it to the latest handbook
+corpus: ## Download the corpus, or update it to the latest handbook and docs
 	./scripts/download_corpus.sh
+	./scripts/download_gitlab_docs.sh
+	./scripts/download_okf_bundles.sh
 
 $(CORPUS):
 	./scripts/download_corpus.sh
 
+$(DOCS):
+	./scripts/download_gitlab_docs.sh
+
+$(OKF):
+	./scripts/download_okf_bundles.sh
+
 db: ## Start Postgres and wait until it accepts connections
 	docker compose up -d --wait
 
-ingest: .env $(CORPUS) db ## Load new and changed corpus files into Postgres
+ingest: .env $(CORPUS) $(DOCS) $(OKF) db ## Load new and changed corpus files into Postgres
 	uv run ingest
 
 dev: db ## Run the API and the UI together; Ctrl-C stops both
