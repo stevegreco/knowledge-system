@@ -9,6 +9,7 @@ import sys
 from statistics import median
 
 from answers import load
+from golden import save_report
 
 from knowledge.config import ROOT
 from knowledge.usage import cost
@@ -31,5 +32,5 @@ for name, rows in runs.items():
 lines += ["", "## Wrong answers", ""]
 lines += [f"- {name}, {r['id']}: {r['question']}" for name, rows in runs.items() for r in rows if not r["correct"]]
 text = "\n".join(lines) + "\n"
-(ROOT / "eval/results/models.md").write_text(text)
+save_report("models", text)
 print(text)

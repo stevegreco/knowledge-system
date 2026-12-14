@@ -15,11 +15,11 @@ Both question sets run: golden.jsonl (company) and golden-okf.jsonl (the bundles
 
 import argparse
 
-from golden import load_questions
+from golden import load_questions, save_report
 from retrieval import K, found, is_passage
 
 from knowledge.catalogs import ALL_CATALOGS
-from knowledge.config import ROOT, USERS
+from knowledge.config import USERS
 from knowledge.embed import embed_query
 from knowledge.retrieve import FREE_MODES, retrieve
 from knowledge.db import connect
@@ -84,4 +84,4 @@ if __name__ == "__main__":
     text = report()
     print(text)
     if name:
-        (ROOT / f"eval/results/{name}.md").write_text(text)
+        save_report(name, text)

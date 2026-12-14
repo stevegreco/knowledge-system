@@ -14,14 +14,13 @@ import asyncio
 import json
 import re
 from pathlib import Path
-from urllib.request import Request, urlopen
 
-from golden import load_questions, squash
+from golden import call, load_questions, save_report, squash
 from mcp import Client
 
 from knowledge import mcp_server
 from knowledge.catalogs import CATALOGS
-from knowledge.config import API_URL, ROOT, USERS
+from knowledge.config import USERS
 from knowledge.embed import embed_query
 from knowledge.ingest import access_groups
 from knowledge.db import connect
@@ -37,12 +36,6 @@ WAYS = {
 mcp_server.CALLER = "eval"
 restricted = [json.loads(line) for line in (Path(__file__).parent / "restricted.jsonl").open()]
 questions = load_questions() + restricted
-
-
-def call(path: str, user: str, body: dict | None = None) -> dict:
-    headers = {"Content-Type": "application/json", "X-User": user, "X-Caller": "eval"}
-    with urlopen(Request(API_URL + path, body and json.dumps(body).encode(), headers)) as response:
-        return json.load(response)
 
 
 def may_see(user: str, catalog: str, uri: str) -> bool:
@@ -116,7 +109,7 @@ for q in restricted:
     everything = hits["executive", "hybrid"][questions.index(q)]
     report.append(f"| {q['question']} | {sum(may_see('employee', h['catalog'], h['source_uri']) for h in everything)} of {K} |")
 text = "\n".join(report) + "\n"
-(ROOT / "eval/results/leakage.md").write_text(text)
+save_report("leakage", text)
 print(text)
 if leaks or logged != asked:
     raise SystemExit(f"FAILED: {leaks} leaks, {logged} of {asked} requests logged.")

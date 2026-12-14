@@ -20,7 +20,7 @@ import json
 import time
 from pathlib import Path
 
-from golden import load_questions
+from golden import load_questions, save_report
 from retrieval import found, is_document, is_passage
 
 from knowledge.answer import answer
@@ -28,7 +28,7 @@ from knowledge.claude import ServiceError
 from knowledge.config import ANSWER_EFFORT, ANSWER_MODE, CLAUDE_MODEL, EMBEDDING_MODEL, NEIGHBORS, PRICES, ROOT, TOP_K, USERS
 from knowledge.pipeline import find
 from knowledge.db import connect
-from knowledge.search import Hit
+from knowledge.search import Hit, hit_columns
 from knowledge.usage import track
 
 
@@ -42,7 +42,8 @@ def save(path: Path, rows: list[dict]) -> None:
 
 def load_chunks(conn, ids: list[int]) -> list[Hit]:
     rows = conn.execute(
-        """SELECT c.id, 0, c.catalog, d.source_uri, d.title, d.doc_type, c.section_path, c.text, (c.metadata->>'legacy')::boolean, c.access_groups
+        # The same columns as every search, so a new Hit field can't land in the wrong place. No question, so distance 0.
+        f"""SELECT {hit_columns("0")}
            FROM chunks c JOIN documents d ON d.id = c.document_id WHERE c.id = ANY(%s)""",
         (ids,),
     )
@@ -201,5 +202,5 @@ if __name__ == "__main__":
         grade(path)
     else:
         text = report(path)
-        path.with_suffix(".md").write_text(text)
+        save_report(args.name, text)
         print(text)

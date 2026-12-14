@@ -15,13 +15,12 @@ import json
 import sys
 import time
 from statistics import median
-from urllib.request import Request, urlopen
 
-from golden import load_questions
+from golden import call, load_questions
 from retrieval import found, is_passage
 
 from knowledge.catalogs import ALL_CATALOGS
-from knowledge.config import API_URL, ROOT
+from knowledge.config import ROOT
 from knowledge.db import connect
 from knowledge.embed import embed_query
 from knowledge.retrieve import FREE_MODES, retrieve
@@ -30,13 +29,6 @@ from knowledge.search import neighbors
 PATH = ROOT / "data/cache/snapshot.json"
 K = 10
 USERS = ("employee", "executive")
-
-
-def call(path: str, user: str, body: dict | None = None) -> dict | list:
-    headers = {"X-User": user, "X-Caller": "eval", "Content-Type": "application/json"}
-    data = json.dumps(body).encode() if body is not None else None
-    with urlopen(Request(API_URL + path, data, headers), timeout=60) as response:
-        return json.load(response)
 
 
 def take() -> tuple[dict, dict]:

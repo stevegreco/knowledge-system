@@ -15,9 +15,9 @@ any listed source counts.
 import argparse
 from collections import defaultdict
 
-from golden import load_questions, squash
+from golden import load_questions, save_report, squash
 
-from knowledge.config import CHUNK_TOKENS, EMBEDDING_MODEL, OVERLAP_TOKENS, ROOT, USERS
+from knowledge.config import CHUNK_TOKENS, EMBEDDING_MODEL, OVERLAP_TOKENS, USERS
 from knowledge.embed import embed_query
 from knowledge.db import connect
 from knowledge.search import Hit, search
@@ -86,6 +86,4 @@ if __name__ == "__main__":
     text = report()
     print(text)
     if name:
-        path = ROOT / f"eval/results/{name}.md"
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(text)
+        save_report(name, text)

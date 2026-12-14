@@ -15,10 +15,10 @@ import argparse
 import time
 from statistics import median
 
-from golden import load_questions
+from golden import load_questions, save_report
 from retrieval import K, found, is_document, is_passage
 
-from knowledge.config import CANDIDATES, EF_SEARCH, EMBEDDING_MODEL, EXACT_SEARCH, HELPER_MODEL, REWRITES, ROOT, RRF_K, USERS
+from knowledge.config import CANDIDATES, EF_SEARCH, EMBEDDING_MODEL, EXACT_SEARCH, HELPER_MODEL, REWRITES, RRF_K, USERS
 from knowledge.embed import embed_query
 from knowledge.rerank import rerank
 from knowledge.retrieve import CLAUDE_MODES, FREE_MODES, retrieve
@@ -97,4 +97,4 @@ lines += [f"- {mode}: {', '.join(questions[i]['id'] for i in everything if not h
 
 text = "\n".join(lines) + "\n"
 print(text)
-(ROOT / f"eval/results/{args.save or ('v3-retrieval' if args.claude else 'v2-retrieval')}.md").write_text(text)
+save_report(args.save or ("v3-retrieval" if args.claude else "v2-retrieval"), text)
